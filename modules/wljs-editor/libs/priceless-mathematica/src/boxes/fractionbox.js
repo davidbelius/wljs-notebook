@@ -13,6 +13,7 @@ import { processGreeksAll } from "../sugar/misc";
 import { BallancedMatchDecorator2, matchArguments } from "./matcher";
 
 import { keymap } from "@codemirror/view";
+import { mathShortcut } from "./mathshortcuts";
  
 import { EditorSelection } from "@codemirror/state";
 
@@ -69,7 +70,8 @@ export function FractionBoxWidget(viewEditor) {
     }),*/
 
     placeholder(ref),
-    keymap.of([{ key: "Ctrl-/", run: snippet() }])
+    mathShortcut("Ctrl-/",
+      event => event.key === "/" || event.code === "NumpadDivide" || (event.code === "Digit7" && event.shiftKey), snippet())
   ];
 }
 

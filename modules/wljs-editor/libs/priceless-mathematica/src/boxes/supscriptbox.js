@@ -10,6 +10,7 @@ import {
   import { BallancedMatchDecorator2, matchArguments } from "./matcher";
   
   import { keymap } from "@codemirror/view";
+import { mathShortcut } from "./mathshortcuts";
    
   import { EditorSelection } from "@codemirror/state";
   
@@ -22,7 +23,8 @@ import {
     return [
       //mathematicaMathDecoration,
       placeholder,
-      keymap.of([{ key: "Ctrl-6", run: snippet() }])
+      mathShortcut("Ctrl-6",
+      event => ["^", "6"].includes(event.key) || (event.code === "BracketRight" && ["Dead", "Unidentified", "¨"].includes(event.key)) || (event.altKey && event.code === "ArrowUp"), snippet())
     ];
   }
   
