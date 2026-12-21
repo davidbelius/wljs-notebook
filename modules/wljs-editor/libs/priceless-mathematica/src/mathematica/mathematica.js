@@ -10,7 +10,8 @@ import {language} from "@codemirror/language"
 
 import { keymap, ViewPlugin } from "@codemirror/view";
 
-import {StateField} from "@codemirror/state";
+import { StateField, Prec } from "@codemirror/state";
+import { ESCAPE_MARKER, escapeSequence } from "./escape";
 
 import { EditorSelection } from "@codemirror/state";
 
@@ -26,9 +27,33 @@ import {
 
 import { StreamLanguage, Language, ParseContext, LanguageState } from "@codemirror/language";
 
-// Keep the marker out of source text so legacy Windows code pages cannot corrupt it.
-const ESCAPE_MARKER = String.fromCodePoint(0x28ff);
 const ESCAPE_COMPLETION_PATTERN = new RegExp(`[${ESCAPE_MARKER}\\w]*`);
+
+// Full names also work before the kernel's abbreviation vocabulary has loaded.
+const greekNames = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega".split(" ");
+
+function completeGreek(vocabulary) {
+  return view => {
+    const sequence = escapeSequence(view.state);
+    if (!sequence) return false;
+    const { from, to, name } = sequence;
+    const label = ESCAPE_MARKER + name + ESCAPE_MARKER;
+    const existing = vocabulary.data.find(item => item.label === label && typeof item.apply === "string");
+    const normalized = name.toLowerCase();
+    const capital = normalized.startsWith("capital");
+    const greek = normalized.replace(/^capital/, "");
+    const namedCharacter = greekNames.includes(greek) ?
+      "\\[" + (capital ? "Capital" : "") + greek[0].toUpperCase() + greek.slice(1) + "]" : null;
+    const insert = existing?.apply || namedCharacter;
+    if (!insert) return false;
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
+      userEvent: "input.type"
+    });
+    return true;
+  };
+}
 
 function newESC() {
   return ({ state, dispatch }) => {
@@ -330,6 +355,7 @@ const stateTracker = ViewPlugin.fromClass(
 wolframLanguage.of = (vocabulary, trackedQ=true) => {
 
   return [
+    Prec.highest(keymap.of([{ key: "Escape", run: completeGreek(vocabulary) }])),
     StreamLanguage.define(mathematica),
     autocompletion({
       override: [
