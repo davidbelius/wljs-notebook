@@ -12,7 +12,7 @@ import {
   import { keymap } from "@codemirror/view";
 import { mathShortcut } from "./mathshortcuts";
    
-  import { EditorSelection } from "@codemirror/state";
+  import { insertScript } from "./scriptbase";
   
   import { Balanced } from "node-balanced";
   
@@ -24,34 +24,8 @@ import { mathShortcut } from "./mathshortcuts";
       //mathematicaMathDecoration,
       placeholder,
       mathShortcut("Ctrl-6",
-      event => ["^", "6"].includes(event.key) || (event.code === "BracketRight" && ["Dead", "Unidentified", "¨"].includes(event.key)) || (event.altKey && event.code === "ArrowUp"), snippet())
+      event => ["^", "6"].includes(event.key) || (event.code === "BracketRight" && ["Dead", "Unidentified", "¨"].includes(event.key)) || (event.altKey && event.code === "ArrowUp"), view => insertScript(view, placeholder, "SpB", "Power"))
     ];
-  }
-  
-  function snippet() {
-    return ({ state, dispatch }) => {
-      if (state.readOnly) return false;
-      let changes = state.changeByRange((range) => {
-        let { from, to } = range;
-        //if (atEof) from = to = (to <= line.to ? line : state.doc.lineAt(to)).to
-        const prev = state.sliceDoc(from, to);
-        if (prev.length === 0) {
-          return {
-            changes: { from, to, insert: "(*SpB[*)Power[_(*|*),(*|*)_](*]SpB*)" },
-            range: EditorSelection.cursor(from)
-          };
-        }
-        return {
-          changes: { from, to, insert: "(*SpB[*)Power["+ prev +"(*|*),(*|*)_](*]SpB*)" },
-          range: EditorSelection.cursor(from)
-        };
-      });
-  
-      dispatch(
-        state.update(changes, { scrollIntoView: true, userEvent: "input" })
-      );
-      return true;
-    };
   }
   
   class EditorWidget {

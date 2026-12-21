@@ -18,6 +18,10 @@ Check out **[live demo](https://jerryi.github.io/wljs-editor/)** on github pages
 
 Enable **Alternative math shortcuts (Alt)** in Editor settings to use Alt+/ for fractions, Alt+2 for roots, Alt+- or Alt+_ for subscripts and Alt+6 or Alt+^ for powers (including the Swedish circumflex key). Alt+Up/Down also insert scripts. Standard Ctrl shortcuts remain available. While editing Wolfram Language cells, the alternative bindings take priority over commenting, hiding inputs and moving lines. Browser or OS shortcuts that never reach the editor may need to be disabled separately.
 
+## Attaching scripts
+
+Ctrl+- and Ctrl+6 attach a subscript or power to the selected text or the preceding operand. A complete function call, bracketed expression, number, symbol or existing math widget is treated as one operand. If there is no operand, the shortcut inserts a blank template. Typing fills the selected placeholder; use the right arrow to leave the script.
+
 ## License
 
 Project is released under the GNU General Public License (GPL).
