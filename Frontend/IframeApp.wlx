@@ -54,6 +54,11 @@ serverParams = <|"env" -> env|>;
 settings = <||>;
 
 loadSettings[settings];
+
+EventHandler[settings`events//EventClone, {"Reload" -> Function[newData,
+    settings = newData;
+]}];
+
 loadSettingsOnceMore := With[{},
   Print["Load settings one more time"];
   loadSettingsOnceMore = Null;
