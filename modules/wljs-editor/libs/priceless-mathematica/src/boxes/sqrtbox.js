@@ -7,7 +7,8 @@ import {
   } from "@codemirror/view";
   import { isCursorInside } from "./utils";
   
-import {EditorState} from "@codemirror/state";
+import { EditorState, Prec } from "@codemirror/state";
+import { escapeSequence } from "../mathematica/escape";
 
   import { BallancedMatchDecorator2 } from "./matcher";
   
@@ -24,17 +25,25 @@ import {EditorState} from "@codemirror/state";
     return [
       //mathematicaMathDecoration,
       placeholder,
+      Prec.highest(keymap.of([{ key: "Escape", run: completeRoot }])),
       keymap.of([{ key: "Ctrl-2", run: snippet() }])
     ];
   }
   
-  function snippet() {
-    return ({ state, dispatch }) => {
+  function completeRoot(view) {
+    const sequence = escapeSequence(view.state);
+    if (sequence?.name.toLowerCase() !== "sqrt") return false;
+    return snippet(sequence)(view);
+  }
+
+  function snippet(sequence) {
+    return view => {
+      const { state } = view;
       if (state.readOnly) return false;
       let changes = state.changeByRange((range) => {
-        let { from, to } = range;
+        let { from, to } = sequence || range;
         //if (atEof) from = to = (to <= line.to ? line : state.doc.lineAt(to)).to
-        const prev = state.sliceDoc(from, to);
+        const prev = sequence ? "" : state.sliceDoc(from, to);
         if (prev.length === 0) {
           return {
             changes: { from, to, insert: "(*SqB[*)Sqrt[_](*]SqB*)" },
@@ -47,9 +56,18 @@ import {EditorState} from "@codemirror/state";
         };
       });
   
-      dispatch(
-        state.update(changes, { scrollIntoView: true, userEvent: "input" })
-      );
+      view.dispatch(state.update(changes, { scrollIntoView: true, userEvent: "input" }));
+      if (sequence) {
+        const position = view.state.selection.main.head;
+        view.plugin(placeholder)?.placeholder.between(position, position, (from, to, decoration) => {
+          if (from !== position) return;
+          const editor = decoration.widget?.DOMElement?.EditorWidget?.editor;
+          if (editor) {
+            editor.dispatch({ selection: { anchor: 0, head: editor.state.doc.length } });
+            editor.focus();
+          }
+        });
+      }
       return true;
     };
   }
