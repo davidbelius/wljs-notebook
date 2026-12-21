@@ -30373,8 +30373,25 @@ const spreadsheet = {
   }
 };
 
-// Keep the marker out of source text so legacy Windows code pages cannot corrupt it.
+// Keep the marker independent of the source file's character encoding.
 const ESCAPE_MARKER = String.fromCodePoint(0x28ff);
+
+function escapeSequence(state) {
+  const { main, ranges } = state.selection;
+  if (state.readOnly || ranges.length !== 1 || !main.empty) return null;
+  const to = main.head;
+  const line = state.doc.lineAt(to);
+  const match = /\u28ff([a-zA-Z]+)$/.exec(state.sliceDoc(line.from, to));
+  return match && { from: to - match[0].length, to, name: match[1] };
+}
+
+// Template and symbol extensions register commands with the language's Escape binding.
+const escapeCommands = Facet.define();
+
+function completeEscape(view) {
+  return view.state.facet(escapeCommands).some(command => command(view));
+}
+
 const ESCAPE_COMPLETION_PATTERN = new RegExp(`[${ESCAPE_MARKER}\\w]*`);
 
 function newESC() {
@@ -30396,6 +30413,31 @@ function newESC() {
     return true;
   };
 }
+
+// Capture Escape on this editor before the autocomplete keymap dismisses it.
+const escapeInput = ViewPlugin.fromClass(class {
+  constructor(view) {
+    this.view = view;
+    this.keydown = event => {
+      if (event.key !== "Escape" || event.ctrlKey || event.altKey || event.metaKey ||
+          event.isComposing || view.state.readOnly ||
+          event.target.closest(".cm-content") !== view.contentDOM) return;
+      let handled = completeEscape(view);
+      if (!handled && !escapeSequence(view.state)) {
+        closeCompletion(view);
+        handled = newESC()(view);
+      }
+      if (handled) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    view.contentDOM.addEventListener("keydown", this.keydown, true);
+  }
+  destroy() {
+    this.view.contentDOM.removeEventListener("keydown", this.keydown, true);
+  }
+});
 
 function Completions(context, defaultFunctions) {
   let word = context.matchBefore(ESCAPE_COMPLETION_PATTERN);
@@ -30672,6 +30714,7 @@ const stateTracker = ViewPlugin.fromClass(
 wolframLanguage.of = (vocabulary, trackedQ=true) => {
 
   return [
+    escapeInput,
     StreamLanguage.define(mathematica),
     autocompletion({
       override: [
@@ -32368,17 +32411,6 @@ const placeholder$7 = (ref) => ViewPlugin.fromClass(
   }
 );
 
-// Keep the marker independent of the source file's character encoding.
-
-function escapeSequence(state) {
-  const { main, ranges } = state.selection;
-  if (state.readOnly || ranges.length !== 1 || !main.empty) return null;
-  const to = main.head;
-  const line = state.doc.lineAt(to);
-  const match = /\u28ff([a-zA-Z]+)$/.exec(state.sliceDoc(line.from, to));
-  return match && { from: to - match[0].length, to, name: match[1] };
-}
-
 var compactCMEditor$5; 
   
   function SqrtBoxWidget(viewEditor) {
@@ -32386,7 +32418,7 @@ var compactCMEditor$5;
     return [
       //mathematicaMathDecoration,
       placeholder$6,
-      Prec.highest(keymap.of([{ key: "Escape", run: completeRoot }])),
+      escapeCommands.of(completeRoot),
       keymap.of([{ key: "Ctrl-2", run: snippet$2() }])
     ];
   }
