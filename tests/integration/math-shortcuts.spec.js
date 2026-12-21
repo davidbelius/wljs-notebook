@@ -44,7 +44,7 @@ test('editor setting controls the shortcut preference', async ({ page, input }) 
     }, { timeout: 15000 }).toBe(!initial);
   } finally {
     await Promise.all([settings.waitForEvent('websocket'), settings.goto(url)]);
-  await settings.waitForTimeout(400);
+    await settings.waitForTimeout(400);
     await checkbox.setChecked(initial);
     await expect.poll(async () => {
       await page.goto(notebook);
