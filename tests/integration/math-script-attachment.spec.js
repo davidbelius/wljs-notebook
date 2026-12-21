@@ -78,9 +78,11 @@ test('script insertion is undoable and survives saving a notebook', async ({ pag
   await page.keyboard.press('Control+y');
   await expect(input.locator('sup')).toHaveCount(1);
   await input.locator('sup .cm-content').click();
+  await expect(input.locator('sup .cm-content')).toBeFocused();
   await page.keyboard.press('Control+a');
   await page.keyboard.type('2');
   await page.keyboard.press('ArrowRight');
+  await expect.poll(() => source(input)).toBe('(*SpB[*)Power[x(*|*),(*|*)2](*]SpB*)');
   await page.keyboard.press('Control+s');
   const file = decodeURIComponent(new URL(page.url()).pathname.slice(1));
   const fs = await import('node:fs/promises');
