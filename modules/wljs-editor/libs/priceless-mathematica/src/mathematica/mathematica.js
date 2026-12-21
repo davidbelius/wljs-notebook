@@ -1,6 +1,7 @@
 import {
   autocompletion,
   completionKeymap,
+  closeCompletion,
   closeBrackets,
   closeBracketsKeymap,
   snippetCompletion
@@ -10,8 +11,8 @@ import {language} from "@codemirror/language"
 
 import { keymap, ViewPlugin } from "@codemirror/view";
 
-import { StateField, Prec } from "@codemirror/state";
-import { ESCAPE_MARKER, escapeSequence } from "./escape";
+import { StateField } from "@codemirror/state";
+import { ESCAPE_MARKER, escapeSequence, escapeCommands, completeEscape } from "./escape";
 
 import { EditorSelection } from "@codemirror/state";
 
@@ -74,6 +75,31 @@ function newESC() {
     return true;
   };
 }
+
+// Capture Escape on this editor before the autocomplete keymap dismisses it.
+const escapeInput = ViewPlugin.fromClass(class {
+  constructor(view) {
+    this.view = view;
+    this.keydown = event => {
+      if (event.key !== "Escape" || event.ctrlKey || event.altKey || event.metaKey ||
+          event.isComposing || view.state.readOnly ||
+          event.target.closest(".cm-content") !== view.contentDOM) return;
+      let handled = completeEscape(view);
+      if (!handled && !escapeSequence(view.state)) {
+        closeCompletion(view);
+        handled = newESC()(view);
+      }
+      if (handled) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    view.contentDOM.addEventListener("keydown", this.keydown, true);
+  }
+  destroy() {
+    this.view.contentDOM.removeEventListener("keydown", this.keydown, true);
+  }
+});
 
 function Completions(context, defaultFunctions) {
   let word = context.matchBefore(ESCAPE_COMPLETION_PATTERN);
@@ -355,7 +381,8 @@ const stateTracker = ViewPlugin.fromClass(
 wolframLanguage.of = (vocabulary, trackedQ=true) => {
 
   return [
-    Prec.highest(keymap.of([{ key: "Escape", run: completeGreek(vocabulary) }])),
+    escapeCommands.of(completeGreek(vocabulary)),
+    escapeInput,
     StreamLanguage.define(mathematica),
     autocompletion({
       override: [
