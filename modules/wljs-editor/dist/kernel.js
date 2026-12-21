@@ -30385,6 +30385,13 @@ function escapeSequence(state) {
   return match && { from: to - match[0].length, to, name: match[1] };
 }
 
+// Template and symbol extensions register commands with the language's Escape binding.
+const escapeCommands = Facet.define();
+
+function completeEscape(view) {
+  return view.state.facet(escapeCommands).some(command => command(view));
+}
+
 const ESCAPE_COMPLETION_PATTERN = new RegExp(`[${ESCAPE_MARKER}\\w]*`);
 
 // Full names also work before the kernel's abbreviation vocabulary has loaded.
@@ -30432,6 +30439,31 @@ function newESC() {
     return true;
   };
 }
+
+// Capture Escape on this editor before the autocomplete keymap dismisses it.
+const escapeInput = ViewPlugin.fromClass(class {
+  constructor(view) {
+    this.view = view;
+    this.keydown = event => {
+      if (event.key !== "Escape" || event.ctrlKey || event.altKey || event.metaKey ||
+          event.isComposing || view.state.readOnly ||
+          event.target.closest(".cm-content") !== view.contentDOM) return;
+      let handled = completeEscape(view);
+      if (!handled && !escapeSequence(view.state)) {
+        closeCompletion(view);
+        handled = newESC()(view);
+      }
+      if (handled) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    view.contentDOM.addEventListener("keydown", this.keydown, true);
+  }
+  destroy() {
+    this.view.contentDOM.removeEventListener("keydown", this.keydown, true);
+  }
+});
 
 function Completions(context, defaultFunctions) {
   let word = context.matchBefore(ESCAPE_COMPLETION_PATTERN);
@@ -30708,7 +30740,8 @@ const stateTracker = ViewPlugin.fromClass(
 wolframLanguage.of = (vocabulary, trackedQ=true) => {
 
   return [
-    Prec.highest(keymap.of([{ key: "Escape", run: completeGreek(vocabulary) }])),
+    escapeCommands.of(completeGreek(vocabulary)),
+    escapeInput,
     StreamLanguage.define(mathematica),
     autocompletion({
       override: [
