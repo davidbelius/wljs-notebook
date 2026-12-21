@@ -23,7 +23,7 @@ export const test = base.extend({
 export { expect };
 
 export async function source(input) {
-  return input.evaluate(element => window.SupportedCells.codemirror.context.EditorView.findFromDOM(element).state.doc.toString());
+  return input.evaluate(element => window.SupportedCells.codemirror.context.EditorView.findFromDOM(element.closest(".cm-editor")).state.doc.toString());
 }
 
 export async function escapeSequence(page, name) {
