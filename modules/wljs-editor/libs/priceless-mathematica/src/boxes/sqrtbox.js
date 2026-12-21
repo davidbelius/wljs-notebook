@@ -7,8 +7,8 @@ import {
   } from "@codemirror/view";
   import { isCursorInside } from "./utils";
   
-import { EditorState, Prec } from "@codemirror/state";
-import { escapeSequence } from "../mathematica/escape";
+import { EditorState } from "@codemirror/state";
+import { escapeSequence, escapeCommands } from "../mathematica/escape";
 
   import { BallancedMatchDecorator2 } from "./matcher";
   
@@ -26,7 +26,7 @@ import { mathShortcut } from "./mathshortcuts";
     return [
       //mathematicaMathDecoration,
       placeholder,
-      Prec.highest(keymap.of([{ key: "Escape", run: completeRoot }])),
+      escapeCommands.of(completeRoot),
       mathShortcut("Ctrl-2",
       event => ["2", "@"].includes(event.key), snippet())
     ];

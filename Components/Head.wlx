@@ -50,10 +50,11 @@ Component[Children__, OptionsPattern[]] := With[{
             Lookup[OptionValue["Settings"], "DisableDarkModeForCanvas", False]
         ],
 
+        MathShortcutSettings = If[TrueQ[Lookup[OptionValue["Settings"], "AlternativeMathShortcuts", False]], <script>window.wljsAlternativeMathShortcuts = true;</script>, <script>window.wljsAlternativeMathShortcuts = false;</script>],
         TransparentWindowEffect = If[Lookup[OptionValue["Settings"], "InnerWindowTransparency", False], " .wljs-root-bg {background: transparent !important;} ", " "]
     },
         <head>
-                <meta name="wljs-alternative-math-shortcuts" content={If[TrueQ[Lookup[OptionValue["Settings"], "AlternativeMathShortcuts", False]], "true", "false"]}/>
+                <MathShortcutSettings/>
                 <title><Title/></title>
                 <style>
                     :root{--system-accent-color: <AccentColor/>; --system-accent-color-25:  <AccentColor25/>;  accent-color: <AccentColor/>; --editor-selected-tint:     <EditorTintColor/>;} <DarkStyles/> <TransparentWindowEffect/>
