@@ -83,6 +83,8 @@ test('script insertion is undoable and survives saving a notebook', async ({ pag
   await page.keyboard.type('2');
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => source(input)).toBe('(*SpB[*)Power[x(*|*),(*|*)2](*]SpB*)');
+  // CellWrapper throttles edits sent to the notebook before Save.
+  await page.waitForTimeout(await page.evaluate(() => window.CellWrapper.inputSaveDelay + 50));
   await page.keyboard.press('Control+s');
   const file = decodeURIComponent(new URL(page.url()).pathname.slice(1));
   const fs = await import('node:fs/promises');
