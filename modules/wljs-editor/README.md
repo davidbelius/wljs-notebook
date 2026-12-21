@@ -22,6 +22,10 @@ Enable **Alternative math shortcuts (Alt)** in Editor settings to use Alt+/ for 
 
 Ctrl+- and Ctrl+6 attach a subscript or power to the selected text or the preceding operand. A complete function call, bracketed expression, number, symbol or existing math widget is treated as one operand. If there is no operand, the shortcut inserts a blank template. Typing fills the selected placeholder; use the right arrow to leave the script.
 
+## Greek letters
+
+Type Escape, a full Greek name such as `alpha` or `capitalgamma`, and Escape again to insert the named character. Existing mathematical abbreviations also use the autocomplete vocabulary. The full Greek names work before autocomplete connects to the evaluation kernel.
+
 ## License
 
 Project is released under the GNU General Public License (GPL).
