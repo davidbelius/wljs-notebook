@@ -7,7 +7,7 @@ export function mathShortcut(key, matches, command) {
     keymap.of([{ key, run: command }]),
     Prec.highest(EditorView.domEventHandlers({
       keydown(event, view) {
-        const alternative = document.querySelector('meta[name="wljs-alternative-math-shortcuts"]')?.content === "true";
+        const alternative = globalThis.wljsAlternativeMathShortcuts === true;
         if (!alternative || view.state.readOnly || event.isComposing ||
             event.metaKey || event.ctrlKey === event.altKey || event.getModifierState("AltGraph") ||
             !matches(event)) return false;
