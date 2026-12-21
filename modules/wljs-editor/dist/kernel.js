@@ -32688,6 +32688,9 @@ var compactCMEditor$5;
 function previousOperand(view, position) {
   const { state } = view;
   const line = state.doc.lineAt(position);
+  // An operand inside a multi-line string or comment is ambiguous.
+  const firstToken = syntaxTree(state).resolveInner(line.from, 1);
+  if (firstToken.from < line.from && /comment|string/i.test(firstToken.name)) return position;
   const atoms = new Map();
   for (const ranges of state.facet(EditorView.atomicRanges)) {
     ranges(view).between(line.from, position, (from, to) => {
@@ -32695,7 +32698,7 @@ function previousOperand(view, position) {
     });
   }
   const source = state.sliceDoc(line.from, position);
-  const token = /\(\*(?:[^*]|\*(?!\)))*\*\)|"(?:\\.|[^"\\])*"|\\\[\w+\]|[\p{L}$][\p{L}\p{M}\d$`]*|(?:\d+\.?\d*|\.\d+)(?:`\d*\.?\d*)?(?:\*\^[+-]?\d+)?|\s+|./uy;
+  const token = /"(?:\\.|[^"\\])*"|\\\[\w+\]|[\p{L}$][\p{L}\p{M}\d$`]*|(?:\d+\.?\d*|\.\d+)(?:`\d*\.?\d*)?(?:\*\^[+-]?\d+)?|\s+|./uy;
   const pairs = { "(": ")", "[": "]", "{": "}" };
   const groups = [];
   let start = null;
@@ -32707,9 +32710,23 @@ function previousOperand(view, position) {
       start = index;
       continue;
     }
+    if (source.startsWith("(*", index)) {
+      const delimiters = /\(\*|\*\)/g;
+      delimiters.lastIndex = index + 2;
+      let depth = 1;
+      while (depth) {
+        const delimiter = delimiters.exec(source);
+        if (!delimiter) return position;
+        depth += delimiter[0] === "(*" ? 1 : -1;
+      }
+      token.lastIndex = delimiters.lastIndex;
+      start = null;
+      continue;
+    }
     const match = token.exec(source);
     if (!match) return position;
     const value = match[0];
+    if (value === '"' || (value === "\\" && source[index + 1] === "[")) return position;
     if (pairs[value]) {
       groups.push({ close: pairs[value], start: value === "[" && start !== null ? start : index });
       start = null;
