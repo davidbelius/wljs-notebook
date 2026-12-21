@@ -26,3 +26,30 @@ test('optional mathematical shortcuts respect keyboard layouts', async ({ page, 
   await input.dispatchEvent('keydown', { key: '-', code: 'Slash', ctrlKey: true, altKey: true, bubbles: true });
   await expect(input.locator('sub')).toHaveCount(0);
 });
+
+test('editor setting controls the shortcut preference', async ({ page, input }) => {
+  const notebook = page.url();
+  const settings = await page.context().newPage();
+  const url = new URL('/settings', notebook).href;
+  await Promise.all([settings.waitForEvent('websocket'), settings.goto(url)]);
+  await settings.waitForTimeout(400);
+  const checkbox = settings.locator('#mathshortcuts');
+  await expect(checkbox).toBeVisible();
+  const initial = await checkbox.isChecked();
+  try {
+    await checkbox.setChecked(!initial);
+    await expect.poll(async () => {
+      await page.goto(notebook);
+      return page.evaluate(() => window.wljsAlternativeMathShortcuts);
+    }, { timeout: 15000 }).toBe(!initial);
+  } finally {
+    await Promise.all([settings.waitForEvent('websocket'), settings.goto(url)]);
+  await settings.waitForTimeout(400);
+    await checkbox.setChecked(initial);
+    await expect.poll(async () => {
+      await page.goto(notebook);
+      return page.evaluate(() => window.wljsAlternativeMathShortcuts);
+    }, { timeout: 15000 }).toBe(initial);
+    await settings.close();
+  }
+});
