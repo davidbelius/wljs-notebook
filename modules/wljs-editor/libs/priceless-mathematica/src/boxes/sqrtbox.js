@@ -12,6 +12,7 @@ import {EditorState} from "@codemirror/state";
   import { BallancedMatchDecorator2 } from "./matcher";
   
   import { keymap } from "@codemirror/view";
+import { mathShortcut } from "./mathshortcuts";
    
   import { EditorSelection } from "@codemirror/state";
   
@@ -24,7 +25,8 @@ import {EditorState} from "@codemirror/state";
     return [
       //mathematicaMathDecoration,
       placeholder,
-      keymap.of([{ key: "Ctrl-2", run: snippet() }])
+      mathShortcut("Ctrl-2",
+      event => ["2", "@"].includes(event.key), snippet())
     ];
   }
   
