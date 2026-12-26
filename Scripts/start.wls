@@ -39,6 +39,15 @@ $AllowInternet = True; (* Force it to avoid https://mathematica.stackexchange.co
 
 PacletDirectoryUnload /@ PacletDirectoryLoad[]; (* FIXME WL autoloads some crap *)
 
+(* The worker starts after WLJS switches to its installation directory.
+   Resolve paths relative to the launch directory while leaving commands
+   such as "woxi" available for normal executable search. *)
+If[Internal`WoxiQ,
+  Internal`WoxiExecutable = With[{program = First[$CommandLine]},
+    If[DirectoryName[program] === "", program, ExpandFileName[program]]
+  ]
+];
+
 ParentDirectory[DirectoryName[$InputFileName]] // SetDirectory;
 PacletDirectoryLoad[Directory[]];
 
@@ -273,7 +282,7 @@ If[Internal`WoxiQ,
 ];
 If[Lookup[$Env, "backend", ""] === "woxi",
   Get[FileNameJoin[{Directory[], "Frontend", "Woxi.wl"}]];
-  If[CoffeeLiqueur`Notebook`Woxi`RegisterEvaluator[Lookup[$Env, "woxiExecutable", If[Internal`WoxiQ, First[$CommandLine], "woxi"]]] =!= True,
+  If[CoffeeLiqueur`Notebook`Woxi`RegisterEvaluator[Lookup[$Env, "woxiExecutable", If[Internal`WoxiQ, Internal`WoxiExecutable, "woxi"]]] =!= True,
     Print["[Startup] Cannot register the requested Woxi backend."];
     Exit[1]
   ]
