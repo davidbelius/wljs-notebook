@@ -67,6 +67,10 @@ Manipulate[
 
 You can also deploy WLJS with Docker or run it on a remote server. See the complete [installation and server guide](https://wljs.io/frontend/setup).
 
+To evaluate ordinary input cells in [Woxi](Scripts/Woxi.md), start the
+notebook server with `backend woxi`. Symjascript can host this configuration
+without a Wolfram installation.
+
 ## Interactive and expressive
 
 WLJS combines a Mathematica-like editing experience with a flat notebook structure and browser-based rendering. It supports editable mathematical input, rich output, interactive 2D and 3D graphics, sound, images, Markdown, Mermaid diagrams, presentations, and custom web interfaces.
