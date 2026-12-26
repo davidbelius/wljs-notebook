@@ -137,27 +137,11 @@ $Env = Join[<|
   (*,"docs" -> 20540*)
 |>, If[AssociationQ[$Env], $Env, <||> ] ];
 
-(* FWD parameters from the command line *)
-If[$ScriptCommandLine =!= {},
-  With[{argv = Rest @ $ScriptCommandLine},
-    Echo[argv, "[Startup] Command-line arguments: "];
-    MapIndexed[Function[{key, pos},
-      With[{},
-        If[MemberQ[Keys[$Env], key] || True,
-          With[{
-            value = argv[[2;;;;2]][[ pos[[1]] ]]
-          },
-            Echo[key -> value, "[Startup] Applying command-line option: "];
-  
-            $Env = Join[$Env, <|key -> If[NumericQ[ $Env[key] ],
-              ToExpression[value],
-              value
-            ]|>];
-          ]
-        ]
-      ]
-    ], argv[[;;;;2]]];
-  ];
+(* Parse the complete argument list before assigning the shared environment. *)
+Get[FileNameJoin[{Directory[], "Scripts", "Options.wl"}]];
+If[Length[$ScriptCommandLine] > 1,
+  $Env = CoffeeLiqueur`Startup`ApplyOptions[$Env, Rest[$ScriptCommandLine]];
+  If[$Env === $Failed, Exit[1]];
 ];
 
 If[KeyExistsQ[$Env, "folder"],
