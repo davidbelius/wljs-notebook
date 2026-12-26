@@ -20,6 +20,16 @@ cleanup[] := (
 check[ok_, stage_] := If[!TrueQ[ok], Print["FAIL: ", stage]; cleanup[]; Exit[1]];
 executable = If[Length[$ScriptCommandLine] > 1, Last[$ScriptCommandLine], First[$CommandLine]];
 worker = CoffeeLiqueur`Notebook`Woxi`WorkerKernel[];
+listenerID = CreateUUID[];
+check[Check[
+    EventRemove[listenerID, "absent"];
+    EventRemove[listenerID];
+    EventHandler[listenerID, {"present" -> Identity}];
+    EventRemove[listenerID];
+    EventRemove[listenerID];
+    Head[CoffeeLiqueur`Misc`Events`Private`EventHandlers[listenerID]] === CoffeeLiqueur`Misc`Events`Private`EventHandlers,
+    False
+], "removing a listener is idempotent"];
 check[CoffeeLiqueur`Notebook`Woxi`RegisterEvaluator[executable], "registration"];
 EventHandler[EventClone[worker], {"Connected" -> Function[Null, utils`initializeKernel[<||>][worker]]}];
 kernel`Start[worker];
