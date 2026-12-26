@@ -49,15 +49,25 @@ The first result should identify Woxi and show 391. The next two results
 should be 357 and 72. If the worker cannot start, the cell reports an error.
 WLJS does not retry the code in another engine.
 
+For a live plot, try the following cell. Drag the slider or use its arrow keys.
+
+```wl
+Manipulate[Plot[x^k, {x, 0, 1}], {k, 1, 4, 1}]
+```
+
 ## Session behavior
 
 - Each WLJS kernel starts one worker on demand. Notebooks sharing the
   kernel also share definitions and history. Saving preserves notebook
   cells and their outputs. Restarting the kernel clears live definitions.
 - Input goes to Woxi as source text. Woxi handles parsing, evaluation,
-  messages and graphics. Plots are shown as static SVG images. WLJS
-  dynamic controls and host-specific frontend objects are outside the
-  worker protocol. Special cells such as Markdown retain their own evaluators.
+  messages and SVG graphics. Special cells such as Markdown retain their
+  own evaluators.
+- `Manipulate` supports numeric sliders with fixed ranges. Woxi redraws
+  text and plots without advancing the input counter. A saved widget
+  carries its initial frame. Evaluate the cell again to reconnect after a
+  restart. Other control types, arbitrary `Dynamic` expressions and
+  host-specific frontend objects do not have live rendering.
 - Aborting an active evaluation stops the worker and cancels its queue.
   The next input starts a fresh session. A syntax error leaves the worker
   running. A process exit can lose definitions but never replays pending code.
