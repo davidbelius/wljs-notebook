@@ -36,18 +36,18 @@ registerNativeSocket[socket_] := Module[{uuid, id},
 ];
 
 socketOpen[host_String, port_String] :=
-    registerNativeSocket[SocketOpen[host, ToExpression[port]]];
+    registerNativeSocket[SocketOpen[{host, ToExpression[port]}]];
 
 socketConnect[host_String, port_String] :=
-    registerNativeSocket[SocketConnect[host, ToExpression[port]]];
+    registerNativeSocket[SocketConnect[{host, ToExpression[port]}]];
 
 socketConnectInternal[socketId_Integer] := With[{
     socket = nativeSockets[socketId]
 },
-    registerNativeSocket[SocketConnect[
+    registerNativeSocket[SocketConnect[{
         socket["DestinationHostname"],
         socket["DestinationPort"]
-    ]]
+    }]]
 ];
 
 socketClose[socketId_Integer] := With[{result = Close[nativeSockets[socketId]]},
@@ -97,7 +97,7 @@ createAsynchronousTask[socketId_Integer, handler_, OptionsPattern[]] := Module[{
         nativeSockets[socketId],
         HandlerFunctions -> <|
             "Accepted" -> forwardAccepted,
-            "Received" -> forwardReceived[socketId, handler],
+            "DataReceived" -> forwardReceived[socketId, handler],
             "Closed" -> forwardSocketEvent["Closed", socketId, handler],
             "Error" -> forwardSocketEvent["Error", socketId, handler]
         |>
