@@ -67,9 +67,10 @@ Manipulate[
 
 You can also deploy WLJS with Docker or run it on a remote server. See the complete [installation and server guide](https://wljs.io/frontend/setup).
 
-To evaluate ordinary input cells in [Woxi](Scripts/Woxi.md), start the
-notebook server with `backend woxi`. Symjascript can host this configuration
-without a Wolfram installation.
+For an experimental [Woxi backend](Scripts/Woxi.md), run
+`woxi run Scripts/start.wls` from this repository with the integration
+build of Woxi. The same executable hosts WLJS and evaluates cells in a
+separate process. Wolfram Engine and Symja are optional.
 
 ## Interactive and expressive
 
