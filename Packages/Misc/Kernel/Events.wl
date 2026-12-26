@@ -67,8 +67,14 @@ EventHandler[a_String, f_List] := With[{},
     a 
 ]
 
-EventRemove[a_String, part_] := (EventHandlers[a] = KeyDrop[EventHandlers[a], part]);
-EventRemove[a_String] := (EventHandlers[a] = .)
+(* Cells may be discarded before they acquire a listener, or after its
+   owner already detached it. Removing a missing handler is a no-op. *)
+EventRemove[a_String, part_] := If[AssociationQ[EventHandlers[a]],
+    EventHandlers[a] = KeyDrop[EventHandlers[a], part]
+];
+EventRemove[a_String] := If[MatchQ[EventHandlers[a], _Association | _EventRouter],
+    EventHandlers[a] = .
+]
 
 EventRemove[EventObject[a_Association] ] := EventRemove[ a["Id"] ]
 EventRemove[EventObject[a_Association], t_] := EventRemove[ a["Id"], t ]
