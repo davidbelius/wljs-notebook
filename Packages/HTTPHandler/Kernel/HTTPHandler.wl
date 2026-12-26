@@ -74,20 +74,14 @@ Begin["`Private`"];
 (*HTTPUPacketQ*)
 
 
-HTTPUPacketQ[client_, message_ByteArray] := 
-Module[{head}, 
-	head = ByteArrayToString[BytesUSplit[message, $httpEndOfHead -> 1][[1]]]; 
-	
-	(*Return: True | False*)
-	And[
-		StringLength[head] != Length[message], (* equivalent of the StringContainsQ[message, $httpEndOfHead] *)
-		StringContainsQ[head, StartOfString ~~ $httpMethods], 
-		Or[
-			StringContainsQ[head, StartOfLine ~~ "Connection: keep-alive", IgnoreCase -> True], 
-			StringContainsQ[head, StartOfLine ~~ "Connection: close", IgnoreCase -> True]
-		]
-	]
-]; 
+HTTPUPacketQ[client_, message_ByteArray] :=
+Module[{parts = BytesUSplit[message, $httpEndOfHead -> 1], head},
+	If[Length[parts] != 2, Return[False]];
+	head = ByteArrayToString[First[parts]];
+	(* Connection is optional. Leave upgrade requests to the WebSocket handler. *)
+	StringContainsQ[head, StartOfString ~~ (Alternatives @@ $httpMethods) ~~ " "] &&
+	!StringContainsQ[head, StartOfLine ~~ "Upgrade:", IgnoreCase -> True]
+];
 
 
 (* ::Section::Closed:: *)
