@@ -52,6 +52,9 @@ Begin["`Private`"];
 (*Implementation*)
 
 
+(* An adapter can fail to bind or connect before it obtains a socket ID. *)
+USocketObject[$Failed] := $Failed;
+
 USocketObject[socketId_Integer]["DestinationPort"] := 
 socketPort[socketId]; 
 
@@ -114,6 +117,7 @@ With[{messager = OptionValue["SocketEventsHandler"]},
 			(With[{p = toPacket[##]}, p /. {a_Association :> handler[a], b_List :> (messager@@b)} ] ) &
 		, "BufferSize" -> OptionValue["BufferSize"] ]; 
 
+		If[task === $Failed, Return[$Failed]];
 		USocketListener[<|
 			"Socket" -> socket, 
 			"Host" -> socket["DestinationHostname"], 
