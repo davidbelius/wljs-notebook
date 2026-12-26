@@ -24,7 +24,8 @@
     "dist-linux86": "electron-builder --linux --x64 --config.productName=wljs-notebook --publish always",
     "dist-linux-rpm86": "electron-builder --linux rpm --x64 --config.productName=wljs-notebook --publish always",
     "dist-linux": "electron-builder --linux --arm64 --config.productName=wljs-notebook --publish always",
-    "remove-ds": "find . -name .DS_Store -print0 | xargs -0 git rm --ignore-unmatch"
+    "remove-ds": "find . -name .DS_Store -print0 | xargs -0 git rm --ignore-unmatch",
+    "launcher": "node Scripts/launcher/server.mjs"
   },
   "build": {
     "publish": [

@@ -21,6 +21,7 @@ Head        = ImportComponent["Components/Head.wlx"];
 
 Mode := ImportComponent["Components/Mode.wlx"];
 SettingsButton  = ImportComponent["Components/Settings.wlx"];
+BackendSelector = ImportComponent["Components/Kernel/BackendSelector.wlx"];
 Kernels  = ImportComponent["Components/Kernel/Kernel.wlx"];
 Sidebar     = ImportComponent["Components/Sidebar/Sidebar.wlx"];
 
@@ -510,6 +511,7 @@ App[request_] := With[{
             <div id="s-resizer" class="hidden h-full md:block zen:hidden top-0 absolute w-1" style="cursor: ew-resize; z-index:1000; {ResizerStyle}"></div>          
             <div class="h-full flex flex-col wljs-root-bg" style="-webkit-app-region: drag">
               <TopBar Menu={FakeMenu} CachedClient={cachedClient} ExtensionTemplates={ExtensionTemplates} AppEvents={AppEvent} Messanger={GlobalMessanger} Parameters={GlobalParameters} Controls={GlobalControls} Path={Path} Modals={ModalController}/>
+              <BackendSelector Env={$Env}/>
               <Notifications CachedClient={cachedClient} ElectronQ={isElectron} Controls={GlobalControls} MessagePort={GlobalMessanger}/>
               <Views Parameters={GlobalParameters} ElectronQ={isElectron} Modals={ModalController} Kernels={kernels} Path={Path} AppEvents={AppEvent} Messanger={GlobalMessanger} Controls={GlobalControls} ExtensionTemplateInjection={ExtensionTemplates} AppGlobals={appGlobals}/>
               <ExtensionTemplates Template={"AppFooter"} Path={Path} AppEvents={AppEvent} MessagePort={GlobalMessanger}/>

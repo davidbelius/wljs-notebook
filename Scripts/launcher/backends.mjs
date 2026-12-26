@@ -1,0 +1,69 @@
+import { execFile } from 'node:child_process';
+import { access, realpath } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { delimiter, isAbsolute, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { promisify } from 'node:util';
+
+const execute = promisify(execFile);
+const cache = resolve(process.env.XDG_CACHE_HOME || resolve(homedir(), '.cache'), 'wl-benchmark');
+export const engines = {
+  wolfram: { label: 'Wolfram Engine', command: 'wolframscript', option: '-file', probe: ['-code', '$Version'] },
+  symja: { label: 'Symja', command: 'symjascript', option: '-script', probe: ['-code', '$Version'] },
+  woxi: { label: 'Woxi', command: 'woxi', option: 'run', probe: ['--version'] },
+};
+
+export async function inspect(id, override = '') {
+  if (!Object.hasOwn(engines, id)) throw new Error('Unknown backend');
+  const engine = engines[id];
+  const env = { ...process.env };
+  if (id === 'symja' && !env.JAVA_HOME) {
+    const javaHome = resolve(cache, 'jdk');
+    if (await access(resolve(javaHome, 'bin/java'), constants.X_OK).then(() => true, () => false)) env.JAVA_HOME = javaHome;
+  }
+  try {
+    if (override && !isAbsolute(override)) throw new Error('Enter an absolute executable path.');
+    const fallback = {
+      symja: resolve(cache, 'symjascript/matheclipse-console/target/appassembler/bin/symjascript'),
+      woxi: resolve('..', 'Woxi', 'target/debug/woxi'),
+    };
+    const configured = override || process.env['WLJS_' + id.toUpperCase() + '_EXECUTABLE'];
+    const candidates = configured ? [configured] :
+      [...(env.PATH || '').split(delimiter).filter(Boolean).map(dir => resolve(dir, engine.command)), fallback[id]].filter(Boolean);
+    let executable;
+    for (const path of candidates) {
+      if (await access(path, constants.X_OK).then(() => true, () => false)) {
+        executable = await realpath(path);
+        break;
+      }
+    }
+    if (!executable) throw new Error('Executable unavailable');
+    const options = { env, timeout: 45000, killSignal: 'SIGKILL', maxBuffer: 65536 };
+    let stdout;
+    if (id === 'wolfram') {
+      try {
+        ({ stdout } = await execute(executable, engine.probe, { ...options, timeout: 10000 }));
+      } catch {
+        // WolframScript can find the engine but time out during kernel startup.
+        // Show the launcher version and let startup report any engine error.
+        ({ stdout } = await execute(executable, ['-version'], options));
+      }
+    } else {
+      ({ stdout } = await execute(executable, engine.probe, options));
+    }
+    if (!stdout.trim()) throw new Error('Version probe returned no output');
+    if (id === 'woxi') await execute(executable, ['notebook-worker', '--help'], options);
+    return { executable, version: stdout.trim().slice(0, 240), env };
+  } catch (error) {
+    const diagnostic = String(error.stderr || error.stdout || error.message).trim().slice(-400);
+    return { error: diagnostic || 'Executable could not be started' };
+  }
+}
+
+export function launchArgs(host, evaluator, options, worker) {
+  if (!Object.hasOwn(engines, host) || (evaluator !== host && evaluator !== 'woxi')) {
+    throw new Error('Unsupported server and evaluator combination');
+  }
+  return [engines[host].option, 'Scripts/start.wls', ...Object.entries(options).flatMap(([key, value]) => [key, String(value)]),
+    ...(evaluator === 'woxi' ? ['backend', 'woxi', 'woxiExecutable', worker] : [])];
+}

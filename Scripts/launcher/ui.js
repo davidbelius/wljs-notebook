@@ -1,0 +1,130 @@
+const get = id => document.getElementById(id);
+const preferencesKey = 'wljs.backend.preferences';
+const labels = { wolfram: 'Wolfram Engine', symja: 'Symja', woxi: 'Woxi' };
+const query = new URLSearchParams(location.search);
+const returnPath = query.get('return') || '/';
+let prefs = {};
+try { prefs = JSON.parse(localStorage.getItem(preferencesKey)) || {}; } catch {}
+let inventory = {};
+let chosen = prefs.host || 'wolfram';
+let busy = false;
+let active;
+let pending;
+let discovering = false;
+const form = document.querySelector('form');
+
+for (const [id, name] of Object.entries(labels)) {
+  const label = document.createElement('label');
+  label.textContent = name;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'path-' + id;
+  input.value = prefs.paths?.[id] || '';
+  label.append(input);
+  get('paths').append(label);
+}
+get('evaluator').value = prefs.evaluator === 'woxi' ? 'woxi' : 'host';
+function paths() {
+  return Object.fromEntries(Object.keys(labels).map(id => [id, get('path-' + id).value.trim()]));
+}
+async function api(route, body) {
+  const response = await fetch('/api/' + route, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+function update() {
+  get('evaluator').disabled = busy || chosen === 'woxi';
+  get('evaluator').options[1].disabled = !inventory.woxi?.executable;
+  const hybrid = chosen !== 'woxi' && get('evaluator').value === 'woxi';
+  get('start').disabled = busy || discovering || !inventory[chosen]?.executable || (hybrid && !inventory.woxi?.executable);
+  get('start').textContent = active?.url ? 'Switch backend' : 'Start WLJS';
+  get('refresh').disabled = busy || discovering;
+  get('choices').disabled = busy;
+  get('cancel').hidden = !busy;
+  get('return').hidden = !active?.url;
+  if (active?.url) get('return').href = active.url + (/^\/(?![\/\\])/.test(returnPath) ? returnPath : '/');
+}
+async function discover() {
+  discovering = true;
+  update();
+  try {
+    inventory = await api('discover', { paths: paths() });
+    const fieldset = get('choices');
+    for (const child of [...fieldset.children].slice(1)) child.remove();
+    if (!inventory[chosen]?.executable) chosen = Object.keys(inventory).find(id => inventory[id].executable) || chosen;
+    for (const [id, engine] of Object.entries(inventory)) {
+      const row = document.createElement('label');
+      row.className = 'choice';
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'backend';
+      input.value = id;
+      input.checked = id === chosen;
+      input.disabled = !engine.executable;
+      input.addEventListener('change', () => { chosen = id; update(); });
+      const copy = document.createElement('span');
+      copy.textContent = engine.label + (id === 'wolfram' ? '' : ' · experimental');
+      const status = document.createElement('small');
+      status.textContent = engine.version || engine.error;
+      copy.append(status);
+      row.append(input, copy);
+      fieldset.append(row);
+    }
+  } catch (error) {
+    get('status').textContent = error.message;
+  } finally {
+    discovering = false;
+    update();
+  }
+}
+async function refresh() {
+  try {
+    active = await api('status');
+    busy = active.busy;
+    if (pending === active.attempt && active.phase === 'running' && !busy) {
+      try {
+        if (get('remember').checked) localStorage.setItem(preferencesKey, JSON.stringify(prefs));
+        else localStorage.removeItem(preferencesKey);
+      } catch {
+        // A browser may disable storage while still allowing this launch.
+      }
+      location.assign(active.destination);
+      return;
+    }
+    get('status').textContent = busy ? (active.phase === 'starting' ? 'Starting WLJS…' : 'Stopping startup…') :
+      active.error || (active.url ? 'Running with ' + labels[active.host] + (active.host === active.evaluator ? '' : ' and a Woxi evaluator') : '');
+    get('log').textContent = active.log || '';
+    get('log').hidden = !active.log || (!busy && active.phase === 'running');
+    update();
+  } catch (error) {
+    get('status').textContent = error.message;
+  }
+}
+get('refresh').addEventListener('click', discover);
+get('evaluator').addEventListener('change', update);
+get('cancel').addEventListener('click', async () => {
+  try { await api('cancel', {}); pending = undefined; await refresh(); }
+  catch (error) { get('status').textContent = error.message; }
+});
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (busy || get('start').disabled) return;
+  if (active?.url && !confirm('Switching restarts WLJS and clears live kernel definitions. Save all open notebooks before continuing. Continue only after saving.')) return;
+  const evaluator = chosen === 'woxi' || get('evaluator').value === 'host' ? chosen : 'woxi';
+  prefs = { host: chosen, evaluator: get('evaluator').value, paths: paths() };
+  busy = true;
+  update();
+  try {
+    ({ attempt: pending } = await api('start', { ...prefs, evaluator, returnPath }));
+    await refresh();
+  } catch (error) {
+    busy = false;
+    get('status').textContent = error.message;
+    update();
+  }
+});
+await Promise.all([discover(), refresh()]);
+setInterval(refresh, 1000);

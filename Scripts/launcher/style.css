@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; font: 16px system-ui, sans-serif; }
+body { margin: 0; background: Canvas; color: CanvasText; }
+main { max-width: 36rem; margin: clamp(2rem, 9vh, 6rem) auto; padding: 0 1.25rem; }
+header p { margin: 0; font-size: .88rem; font-weight: 650; }
+h1 { margin: .25rem 0 1.5rem; font-size: 2rem; letter-spacing: -.035em; }
+fieldset { padding: .65rem; border: 1px solid GrayText; border-radius: .6rem; margin: 0; }
+legend { padding: 0 .4rem; }
+.choice { display: grid; grid-template-columns: auto 1fr; gap: .65rem; padding: .7rem; border-radius: .35rem; }
+.choice:has(:checked) { background: color-mix(in srgb, CanvasText 8%, Canvas); }
+.choice small { display: block; margin-top: .2rem; overflow-wrap: anywhere; }
+details { margin: 1rem 0; }
+details label { display: grid; gap: .3rem; margin: .65rem 0; }
+summary, button, input[type=radio], input[type=checkbox] { cursor: pointer; }
+select, input, button { font: inherit; }
+select, input[type=text], button { padding: .45rem .6rem; }
+button { border-radius: .35rem; }
+button[type=submit]:enabled { color: Canvas; background: CanvasText; }
+footer { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+#start { margin-left: auto; }
+pre { max-height: 14rem; overflow: auto; white-space: pre-wrap; font-size: .78rem; }
+[hidden] { display: none !important; }
