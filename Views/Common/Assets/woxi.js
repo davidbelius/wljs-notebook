@@ -1,5 +1,5 @@
 // Woxi owns the expression and the bindings. Only numbers travel back from
-// the sliders. A saved cell carries its initial frame for offline display.
+// the controls. A saved cell carries its initial frame for offline display.
 if (!customElements.get('wljs-woxi-sliders')) {
   const decode = encoded => JSON.parse(new TextDecoder().decode(
     Uint8Array.from(atob(encoded), character => character.charCodeAt(0))
@@ -17,6 +17,16 @@ if (!customElements.get('wljs-woxi-sliders')) {
         row.style.display = 'flex';
         row.style.gap = '0.75em';
         row.style.alignItems = 'center';
+        if (Array.isArray(control.choices)) {
+          const select = document.createElement('select');
+          select.setAttribute('aria-label', control.label);
+          control.choices.forEach((label, index) => select.add(new Option(label, String(index))));
+          select.selectedIndex = control.initial;
+          select.addEventListener('change', () => this.refresh());
+          row.append(control.label, select);
+          this.append(row);
+          return select;
+        }
         const slider = document.createElement('input');
         slider.type = 'range';
         slider.min = control.min;
@@ -61,7 +71,7 @@ if (!customElements.get('wljs-woxi-sliders')) {
       try {
         while (this.pending && this.isConnected) {
           this.pending = false;
-          const values = this.inputs.map(input => input.valueAsNumber);
+          const values = this.inputs.map(input => Number(input.value));
           const response = await server.io.fetch('CoffeeLiqueur`Notebook`Woxi`Private`update',
             [this.kernel, this.widget, values]);
           // ServerIO returns an ExpressionJSON string literal, just like

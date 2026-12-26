@@ -55,6 +55,12 @@ For a live plot, try the following cell. Drag the slider or use its arrow keys.
 Manipulate[Plot[x^k, {x, 0, 1}], {k, 1, 4, 1}]
 ```
 
+For a dropdown and a slider in the same cell, try the following.
+
+```wl
+Manipulate[f[n], {{f, Sqrt, "Function"}, {Sqrt -> "Root", Abs -> "Magnitude", Factorial -> "Factorial"}}, {{n,4}, 1, 6, 1}]
+```
+
 ## Session behavior
 
 - Each WLJS kernel starts one worker on demand. Notebooks sharing the
@@ -63,8 +69,8 @@ Manipulate[Plot[x^k, {x, 0, 1}], {k, 1, 4, 1}]
 - Input goes to Woxi as source text. Woxi handles parsing, evaluation,
   messages and SVG graphics. Special cells such as Markdown retain their
   own evaluators.
-- `Manipulate` supports numeric sliders with fixed ranges. Woxi redraws
-  text and plots without advancing the input counter. A saved widget
+- `Manipulate` supports fixed numeric ranges and lists of choices. Woxi
+  redraws text and plots without advancing the input counter. A saved widget
   carries its initial frame. Evaluate the cell again to reconnect after a
   restart. Other control types, arbitrary `Dynamic` expressions and
   host-specific frontend objects do not have live rendering.

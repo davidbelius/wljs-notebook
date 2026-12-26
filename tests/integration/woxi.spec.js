@@ -66,6 +66,16 @@ test('ordinary cells use one Woxi session and save their outputs', async ({ page
     const initialPlot = await controls.locator('img').getAttribute('src');
     await controls.getByRole('slider').press('ArrowRight');
     await expect.poll(() => controls.locator('img').getAttribute('src')).not.toBe(initialPlot);
+    await submit('Manipulate[f[n], {{f, Sqrt, "Function"}, {Sqrt -> "Root", Abs -> "Magnitude", Factorial -> "Factorial"}}, {{n,4}, 1, 6, 1}]');
+    const choice = controls.getByRole('combobox', { name: 'Function' });
+    await expect(choice).toBeVisible({ timeout: 15000 });
+    // The old plot can remain mounted while WLJS replaces its output.
+    await expect(controls).toHaveCount(1);
+    await expect(controls.locator('output')).toHaveText('2');
+    await choice.selectOption({ label: 'Factorial' });
+    await expect(controls.locator('output')).toHaveText('24', { timeout: 15000 });
+    await controls.getByRole('slider').press('ArrowRight');
+    await expect(controls.locator('output')).toHaveText('120', { timeout: 15000 });
     await submit('.md\n# Markdown still works');
     await expect(page.locator('.cout h1')).toHaveText('Markdown still works', { timeout: 15000 });
   } finally {
