@@ -13,6 +13,7 @@ const checks = [
   ['sockets', 'Woxi socket round trips passed'],
   ['http', 'Woxi HTTP round trip passed'],
   ['websocket', 'Woxi WebSocket round trip passed'],
+  ['wlx', 'Woxi WLX rendering passed'],
   ['host', 'Woxi host kernel passed'],
   ['evaluator', 'Woxi evaluator passed'],
   ['notebook', 'Woxi notebook round trip passed'],

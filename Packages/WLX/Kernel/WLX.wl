@@ -311,34 +311,29 @@ constructWL["Nested", opts_List, "Expression", token_, args_] := With[{il=ToExpr
 
 
 
-(* any HTML tags results in strings *)
-constructWL["Normal", "HTML", token_] := With[{
-   props = (StringJoinFake[#[[1]], "=\"", #[[2,1]], ToExpression[#[[2,2]], InputForm, FakeHold@*ToString], #[[2,3]], "\""] & /@ token["properties"]),
-   commns = StringJoinFake[#[[1]], "=\"", #[[2]], "\""] & /@ token["common"]
- },
-   StringJoinFake["<", token["head"], " ", StringRiffleFake[Join[props, commns], " "], "></", token["head"], ">"]
+(* ToExpression must hold the attribute before evaluating its source.
+   Composition evaluates its argument before the outer hold takes effect. *)
+SetAttributes[holdAttribute, HoldAllComplete];
+holdAttribute[expr_] := FakeHold[ToString[expr]];
+
+htmlAttributes[token_] := With[{
+    props = (StringJoinFake[#[[1]], "=\"", #[[2,1]], ToExpression[#[[2,2]], InputForm, holdAttribute], #[[2,3]], "\""] & /@ token["properties"]),
+    common = StringJoinFake[#[[1]], "=\"", #[[2]], "\""] & /@ token["common"]
+  },
+  StringRiffleFake[Join[props, common], " "]
 ];
 
-(* any HTML tags results in strings *)
-constructWL["Singular", "HTML", token_] := With[{
-   props = (StringJoinFake[#[[1]], "=\"", #[[2,1]], ToExpression[#[[2,2]], InputForm, FakeHold@*ToString], #[[2,3]], "\""] & /@ token["properties"]),
-   commns = StringJoinFake[#[[1]], "=\"", #[[2]], "\""] & /@ token["common"]
-  },
-   StringJoinFake["<", token["head"], " ", StringRiffleFake[Join[props, commns], " "], "/>"
-  ]
-];
+constructWL["Normal", "HTML", token_] :=
+  StringJoinFake["<", token["head"], " ", htmlAttributes[token], "></", token["head"], ">"];
+
+constructWL["Singular", "HTML", token_] :=
+  StringJoinFake["<", token["head"], " ", htmlAttributes[token], "/>"];
 
 (* regular text *)
 constructWL["Singular", "Text", token_] := token["content"]
 
-(* any HTML tags results in strings *)
-constructWL["Nested", "HTML", token_, args_] := With[{
-   props = (StringJoinFake[#[[1]], "=\"", #[[2,1]], ToExpression[#[[2,2]], InputForm, FakeHold@*ToString], #[[2,3]], "\""] & /@ token["properties"]),
-   commns = StringJoinFake[#[[1]], "=\"", #[[2]], "\""] & /@ token["common"]
-  },
-   StringJoinFake["<", token["head"], " ", StringRiffleFake[Join[props, commns], " "], ">", StringRiffleFake[{ToStringFake /@ args} // FakeFlatten, ""], "</", token["head"], ">"
-  ]
-];
+constructWL["Nested", "HTML", token_, args_] :=
+  StringJoinFake["<", token["head"], " ", htmlAttributes[token], ">", StringRiffleFake[{ToStringFake /@ args} // FakeFlatten, ""], "</", token["head"], ">"];
 
 constructWL[Token["Normal", head_, tail_]] := 
    If[Length@(head["block"]) > 0,
