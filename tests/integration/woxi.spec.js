@@ -54,6 +54,18 @@ test('ordinary cells use one Woxi session and save their outputs', async ({ page
     await expect(output).toHaveText('747');
     await submit('wljsProbe[5]');
     await expect(output).toHaveText('135', { timeout: 20000 });
+    await submit('Manipulate[wljsProbe[n], {{n,3}, 1, 10, 1}]');
+    const controls = page.locator('wljs-woxi-sliders');
+    await expect(controls.locator('output')).toHaveText('33', { timeout: 15000 });
+    await controls.getByRole('slider').press('ArrowRight');
+    await expect(controls.locator('output')).toHaveText('72', { timeout: 15000 });
+    await submit('Head[%]');
+    await expect(output).toHaveText('Manipulate', { timeout: 15000 });
+    await submit('Manipulate[Plot[x^k, {x,0,1}], {k,1,4,1}]');
+    await expect(controls.locator('img')).toBeVisible({ timeout: 15000 });
+    const initialPlot = await controls.locator('img').getAttribute('src');
+    await controls.getByRole('slider').press('ArrowRight');
+    await expect.poll(() => controls.locator('img').getAttribute('src')).not.toBe(initialPlot);
     await submit('.md\n# Markdown still works');
     await expect(page.locator('.cout h1')).toHaveText('Markdown still works', { timeout: 15000 });
   } finally {

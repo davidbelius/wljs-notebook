@@ -1,6 +1,7 @@
 BeginPackage["CoffeeLiqueur`Notebook`Woxi`", {
   "CoffeeLiqueur`Misc`Async`",
   "CoffeeLiqueur`Misc`Events`",
+  "CoffeeLiqueur`Misc`Events`Promise`",
   "CoffeeLiqueur`Notebook`Transactions`"
 }]
 
@@ -10,6 +11,14 @@ Begin["`Private`"]
 
 Needs["CoffeeLiqueur`Notebook`Evaluator`" -> "eval`"];
 Needs["CoffeeLiqueur`Notebook`" -> "nb`"];
+Needs["CoffeeLiqueur`Notebook`AppExtensions`" -> "app`"];
+
+(* Keep all labels, plot data and evaluated text out of executable markup. *)
+encode[data_] := BaseEncode[ByteArray[ToCharacterCode[ExportString[data, "RawJSON", "Compact" -> True]]]];
+
+fail[request_Association, reason_] :=
+  EventFire[request["promise"], "Resolve", encode[<|"error" -> reason|>]];
+fail[t_, reason_] := EventFire[t, "Error", reason];
 
 (* Kernel identities survive a restart. Each worker has its own session ID
    so that late events can never complete a new kernel's transactions. *)
@@ -24,7 +33,7 @@ stop[key_, reason_] := Module[{id = session[key], pending},
     Quiet[KillProcess[process[id]]]
   ];
   listener[id] =.; server[id] =.; process[id] =.; queue[id] =.; client[id] =.; buffer[id] =.;
-  Scan[Function[t, EventFire[t, "Error", reason]], pending];
+  Scan[fail[#, reason] &, pending];
 ];
 
 directories[t_] := Module[{uid = Lookup[t["EvaluationContext"], "Notebook", None], book, path, working},
@@ -38,17 +47,21 @@ directories[t_] := Module[{uid = Lookup[t["EvaluationContext"], "Notebook", None
 
 (* Only the first transaction in the queue is in flight. A lost connection
    must never replay a cell that could already have had side effects. *)
-sendNext[key_, id_] := Module[{t, frame},
+sendNext[key_, id_] := Module[{t, payload, frame},
   If[session[key] =!= id || queue[id] === {} || client[id] === None, Return[]];
   t = First[queue[id]];
-  frame = ExportString[Join[<|"id" -> t["Hash"], "code" -> t["Data"]|>, directories[t]],
-    "RawJSON", "Compact" -> True];
+  payload = If[AssociationQ[t],
+    <|"id" -> t["Hash"], "widget" -> t["widget"], "values" -> t["values"]|>,
+    Join[<|"id" -> t["Hash"], "code" -> t["Data"],
+      "controlOwner" -> Lookup[t["EvaluationContext"], "Ref", t["Hash"]]|>, directories[t]]
+  ];
+  frame = ExportString[payload, "RawJSON", "Compact" -> True];
   If[!StringQ[frame] || BinaryWrite[client[id], ByteArray[ToCharacterCode[frame <> "\n"]]] === $Failed,
     stop[key, "Could not send the cell to Woxi."]
   ]
 ];
 
-displayOutput[t_, output_] := With[{data = output["data"]},
+displayOutput[key_, t_, output_] := With[{data = output["data"]},
   Switch[output["kind"],
     "print" | "message",
       EventFire[t, "Result", <|"Data" -> data, "Meta" -> Sequence["Display" -> "shell"]|>],
@@ -58,16 +71,22 @@ displayOutput[t_, output_] := With[{data = output["data"]},
         "<img alt=\"Woxi graphic\" style=\"max-width:100%\" src=\"data:image/svg+xml;base64,",
         BaseEncode[ByteArray[ToCharacterCode[data, "UTF-8"]]], "\"/>"],
         "Meta" -> Sequence["Display" -> "html"]|>],
+    "manipulate",
+      EventFire[t, "Result", <|"Data" -> StringJoin[
+        "<wljs-woxi-sliders data-widget=\"", encode[Join[data, <|"kernel" -> key|>]],
+        "\"></wljs-woxi-sliders>"], "Meta" -> Sequence["Display" -> "html"]|>],
     "text", EventFire[t, "Result", <|"Data" -> data|>]
   ]
 ];
 
-display[t_, reply_] := Which[
-  StringQ[reply["error"]], EventFire[t, "Error", reply["error"]],
+display[key_, t_, reply_] := Which[
+  StringQ[reply["error"]], fail[t, reply["error"]],
+  AssociationQ[t] && AssociationQ[reply["frame"]],
+    EventFire[t["promise"], "Resolve", encode[reply["frame"]]],
   ListQ[reply["outputs"]],
-    Scan[displayOutput[t, #] &, reply["outputs"]];
+    Scan[displayOutput[key, t, #] &, reply["outputs"]];
     EventFire[t, "Finished", True],
-  True, EventFire[t, "Error", "Invalid response from the Woxi notebook worker."]
+  True, fail[t, "Invalid response from the Woxi notebook worker."]
 ];
 
 receive[key_, id_, packet_] := Module[{source, bytes, reply, t},
@@ -93,7 +112,7 @@ receive[key_, id_, packet_] := Module[{source, bytes, reply, t},
   t = First[queue[id]];
   queue[id] = Rest[queue[id]];
   sendNext[key, id];
-  display[t, reply]
+  display[key, t, reply]
 ];
 
 checkWorker[key_, id_] := If[session[key] === id,
@@ -123,12 +142,24 @@ launch[key_, t_, executable_] := Module[{id = CreateUUID[], port},
   ]
 ];
 
+enqueue[key_, id_, t_] := (
+  queue[id] = Append[queue[id], t];
+  If[Length[queue[id]] == 1, sendNext[key, id]]
+);
+
 submit[key_, t_, executable_] := With[{id = session[key]},
-  If[StringQ[id],
-    queue[id] = Append[queue[id], t];
-    If[Length[queue[id]] == 1, sendNext[key, id]],
-    launch[key, t, executable]
-  ]
+  If[StringQ[id], enqueue[key, id, t], launch[key, t, executable]]
+];
+
+(* Slider events share the kernel queue. Only Woxi retains the body. An old
+   output can still show its initial value after saving and reopening. *)
+update[key_String, widget_String, values_List] := Module[{id = session[key], p},
+  If[!StringQ[id] || !VectorQ[values, NumberQ],
+    Return[encode[<|"error" -> "Control expired. Evaluate the cell again."|>]]
+  ];
+  p = Promise[];
+  enqueue[key, id, <|"Hash" -> CreateUUID[], "promise" -> p, "widget" -> widget, "values" -> values|>];
+  p
 ];
 
 initialize[k_] := With[{key = k["Hash"]},
@@ -140,6 +171,7 @@ initialize[k_] := With[{key = k["Hash"]},
 ];
 
 RegisterEvaluator[executable_String] := (
+  app`HeaderAssets = Append[app`HeaderAssets, <|"Type" -> "JS", "Path" -> "/Views/Common/Assets/woxi.js"|>];
   (* Extension-specific evaluators (.md, .js, ...) keep their higher priority. *)
   evaluator = eval`StandardEvaluator["Name" -> "Woxi", "InitKernel" -> initialize, "Priority" -> 998];
   eval`ReadyQ[evaluator, k_] := TrueQ[k["ReadyQ"]];
