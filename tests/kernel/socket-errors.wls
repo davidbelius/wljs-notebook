@@ -16,16 +16,20 @@ If[conflict =!= $Failed,
 ];
 Close[server];
 
-(* A close can be asynchronous. Give the runtime time to release the
-   original socket while checking that the failed registration is gone. *)
+(* Close can be asynchronous. Some adapters bind in USocketOpen and
+   others in SocketListen, so only a live listener proves recovery. *)
 deadline = SessionTime[] + 5;
 available = $Failed;
-While[available === $Failed && SessionTime[] < deadline,
+listener = $Failed;
+While[listener === $Failed && SessionTime[] < deadline,
   available = Quiet[USocketOpen["127.0.0.1", port]];
-  If[available === $Failed, Pause[0.02]]
+  If[available =!= $Failed,
+    check[Head[available] === CoffeeLiqueur`CUSockets`USocketObject, "reopen socket"];
+    listener = Quiet[SocketListen[available, Identity]];
+    If[listener === $Failed, Close[available]]
+  ];
+  If[listener === $Failed, Pause[0.02]]
 ];
-check[Head[available] === CoffeeLiqueur`CUSockets`USocketObject, "open after failed bind"];
-listener = SocketListen[available, Identity];
 check[Head[listener] === CoffeeLiqueur`CUSockets`USocketListener, "listen after failed bind"];
 DeleteObject[listener];
 Close[available];
