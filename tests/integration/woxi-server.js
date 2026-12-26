@@ -36,11 +36,14 @@ export async function startWoxi(executable) {
   const empty = path.join(home, 'empty');
   await fs.mkdir(documents);
   await fs.mkdir(empty);
-  const child = spawn(binary, [
-    'run', 'Scripts/start.wls', 'host', address, 'folder', documents,
+  // Start outside the checkout with a relative executable. WLJS changes
+  // directories before starting the worker for the first input cell.
+  const script = path.resolve(__dirname, '../../Scripts/start.wls');
+  const child = spawn(path.relative(home, binary), [
+    'run', script, 'host', address, 'folder', documents,
     'AppData', home, ...Object.entries(options).flat(),
   ], {
-    cwd: path.resolve(__dirname, '../..'),
+    cwd: home,
     env: { ...process.env, HOME: home, PATH: empty, TMPDIR: home, TEMP: home, TMP: home },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
