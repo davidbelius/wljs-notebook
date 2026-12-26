@@ -3,13 +3,28 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { startWoxi } from './woxi-server.js';
 
-const host = process.env.WLJS_WOXI_TEST_URL;
-test.skip(!host, 'Requires a local WLJS server started with backend woxi');
+const executable = process.env.WLJS_WOXI_EXECUTABLE;
+let host = process.env.WLJS_WOXI_TEST_URL;
+/** @type {Awaited<ReturnType<typeof startWoxi>> | undefined} */
+let server;
+test.skip(!host && !executable, 'Set WLJS_WOXI_EXECUTABLE or WLJS_WOXI_TEST_URL');
+
+test.beforeAll(async () => {
+  if (!executable) return;
+  test.setTimeout(1250000);
+  server = await startWoxi(executable);
+  host = server.url;
+});
+
+test.afterAll(async () => {
+  await server?.close();
+});
 
 test('ordinary cells use one Woxi session and save their outputs', async ({ page }) => {
   test.setTimeout(180000);
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'wljs-woxi-'));
+  const directory = await fs.mkdtemp(path.join(server?.documents ?? os.tmpdir(), 'wljs-woxi-'));
   const file = path.join(directory, 'notebook.wln');
   const input = page.locator('.cin .cm-content').first();
   const output = page.locator('.cout .cm-content').first();
@@ -23,6 +38,7 @@ test('ordinary cells use one Woxi session and save their outputs', async ({ page
     // Save shortcuts belong to the full notebook window.
     await page.goto(host + '/' + encodeURIComponent(name), { timeout: 60000 });
     await expect(input).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('body')).not.toContainText('ProcessString[Import[');
   };
   try {
     await fs.copyFile(path.join(__dirname, 'notebook.wln'), file);

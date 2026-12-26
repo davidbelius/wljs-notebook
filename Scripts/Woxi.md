@@ -91,16 +91,24 @@ path. These hosts keep their usual evaluator unless you pass `backend woxi`.
 
 ## Regression checks
 
-The Node runner checks sockets, HTTP, WebSockets, the kernel lifecycle,
-cell evaluation and saving and reopening a notebook. Each check uses an
-empty executable search path and an isolated home directory.
+The Node runner checks sockets, HTTP, WebSockets, template rendering,
+the kernel lifecycle, cell evaluation and notebook round trips. Each
+check uses an empty executable search path and an isolated home directory.
 
 ```sh
 node tests/kernel/woxi.cjs "$worker"
 ```
 
-The browser test uses a disposable notebook and needs a running local
-server with the Woxi backend, Playwright and Chromium.
+With Playwright and Chromium installed, the browser test can start an
+isolated server, evaluate cells, save a disposable notebook and reopen it.
+It also checks graphics, interactive controls and Markdown.
+
+```sh
+WLJS_WOXI_EXECUTABLE="$worker" npx playwright test tests/integration/woxi.spec.js
+```
+
+To test a server you started separately, leave `WLJS_WOXI_EXECUTABLE`
+unset and provide the local URL.
 
 ```sh
 WLJS_WOXI_TEST_URL=http://127.0.0.1:20560 npx playwright test tests/integration/woxi.spec.js
