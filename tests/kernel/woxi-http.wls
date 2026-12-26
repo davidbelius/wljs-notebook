@@ -18,6 +18,13 @@ check[packetQ["GET / HTTP/1.1\r\nConnection: keep-alive\r\n\r\n"], "keep alive"]
 check[!packetQ["GET / HTTP/1.1\r\nHost: example\r\n"], "incomplete headers"];
 check[!packetQ["GET / HTTP/1.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"], "WebSocket handshake"];
 check[!packetQ["GETTING / HTTP/1.1\r\n\r\n"], "method boundary"];
+header = StringToByteArray["POST / HTTP/1.1\r\nX-Label: " <> FromCharacterCode[955] <>
+    "\r\nCoNtEnT-LeNgTh:\t5\r\n\r\n", "UTF-8"];
+check[HTTPUPacketLength[None, Join[header, ByteArray[{0, 1}]]] === Length[header] + 5,
+    "content length counts bytes and matches a mixed-case header"];
+check[!packetQ["POST / HTTP/1.1\r\nContent-Length: 1.5\r\n\r\n"], "integer byte count required"];
+check[!packetQ["POST / HTTP/1.1\r\nContent-Length: -2\r\n\r\n"], "nonnegative length"];
+check[packetQ["POST / HTTP/1.1\r\nContent-Length: 0\r\n\r\n"], "empty request body"];
 tcp = TCPUServer[];
 http = HTTPUHandler[];
 tcp["CompleteHandler", "HTTP"] = HTTPUPacketQ -> HTTPUPacketLength;

@@ -74,13 +74,23 @@ Begin["`Private`"];
 (*HTTPUPacketQ*)
 
 
+(* A wire length is an unsigned decimal byte count. Never evaluate it as WL. *)
+contentLength[head_String] := With[{value = HTTPUHeaderValue[head, "Content-Length", None]},
+	Which[
+		value === None, None,
+		StringMatchQ[value, DigitCharacter ..], FromDigits[value],
+		True, $Failed
+	]
+];
+
 HTTPUPacketQ[client_, message_ByteArray] :=
 Module[{parts = BytesUSplit[message, $httpEndOfHead -> 1], head},
 	If[Length[parts] != 2, Return[False]];
 	head = ByteArrayToString[First[parts]];
 	(* Connection is optional. Leave upgrade requests to the WebSocket handler. *)
 	StringContainsQ[head, StartOfString ~~ (Alternatives @@ $httpMethods) ~~ " "] &&
-	!StringContainsQ[head, StartOfLine ~~ "Upgrade:", IgnoreCase -> True]
+	!StringContainsQ[head, StartOfLine ~~ "Upgrade:", IgnoreCase -> True] &&
+	contentLength[head] =!= $Failed
 ];
 
 
@@ -88,18 +98,11 @@ Module[{parts = BytesUSplit[message, $httpEndOfHead -> 1], head},
 (*HTTPUPacketLength*)
 
 
-HTTPUPacketLength[client_, message_ByteArray] := 
-Module[{head}, 
-	head = ByteArrayToString[BytesUSplit[message, $httpEndOfHead -> 1][[1]]]; 
-
-	(*Return: _Integer*)
-	Which[
-		StringContainsQ[head, "Content-Length: ", IgnoreCase -> True], 
-			StringLength[head] + 4 + ToExpression[StringExtract[head, {"Content-Length: ", "content-length: "} -> 2, "\r\n" -> 1]], 
-		True, 
-			Length[message]
-	]
-]; 
+HTTPUPacketLength[client_, message_ByteArray] :=
+Module[{head = First[BytesUSplit[message, $httpEndOfHead -> 1]], length},
+	length = contentLength[ByteArrayToString[head]];
+	If[IntegerQ[length], Length[head] + Length[$httpEndOfHead] + length, Length[message]]
+];
 
 
 (* ::Section::Closed:: *)
