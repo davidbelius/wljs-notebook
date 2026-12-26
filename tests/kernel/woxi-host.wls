@@ -12,6 +12,7 @@ Needs["CoffeeLiqueur`Misc`Events`"];
 Needs["CoffeeLiqueur`Notebook`KernelUtils`" -> "utils`", FileNameJoin[{Directory[], "Frontend", "KernelUtils.wl"}]];
 Needs["CoffeeLiqueur`Notebook`KernelAutolaunch`" -> "auto`", FileNameJoin[{Directory[], "Frontend", "Autolaunch.wl"}]];
 Get[FileNameJoin[{Directory[], "Frontend", "Woxi.wl"}]];
+Get[FileNameJoin[{Directory[], "modules", "wljs-markdown-support", "src", "Frontend.wl"}]];
 
 check[ok_, name_] := If[!TrueQ[ok], Print["FAIL: ", name]; Exit[1]];
 linked = False;
@@ -28,6 +29,17 @@ ready[] := worker["State"] === "Initialized" && TrueQ[worker["ReadyQ"]] &&
     TrueQ[worker["ContainerReadyQ"]] && worker["Container"]["Kernel"] === worker;
 check[ready[], "transaction container"];
 check[linked === False, "linked extensions must stay inactive"];
+checkMarkup[code_, kind_, text_] := Module[{t, result, finished = False},
+  t = CoffeeLiqueur`Notebook`Transactions`Transaction["Data" -> code];
+  EventHandler[t, {
+    "Result" -> Function[data, result = {data["Data"], Association[{data["Meta"]}]["Display"]}],
+    "Finished" -> Function[Null, finished = True]
+  }];
+  worker["Container"][t];
+  check[finished && result === {text, kind}, kind]
+];
+checkMarkup[".md\n# Example", "markdown", "# Example"];
+checkMarkup[".latex\na+b", "latex", "a+b"];
 kernel`Restart[worker];
 check[ready[] && available === {worker}, "restart"];
 kernel`Unlink[worker];
