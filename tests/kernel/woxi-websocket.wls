@@ -31,6 +31,9 @@ readPacket[done_] := Module[{reply = {}, deadline = SessionTime[] + 15},
 
 (* The upgrade example from RFC 6455. *)
 request = StringToByteArray["GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"];
+check[WebSocketUPacketQ[client, request], "canonical upgrade fields"];
+request = StringToByteArray["GET / HTTP/1.1\r\nhost: localhost\r\nupgrade:\tWebSocket\r\nconnection: upgrade\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ== \t\r\nsec-websocket-version: 13\r\n\r\n"];
+check[WebSocketUPacketQ[client, request], "case-insensitive fields and upgrade token"];
 BinaryWrite[client, request];
 response = FromCharacterCode[readPacket[StringEndsQ[FromCharacterCode[#], "\r\n\r\n"] &]];
 check[StringStartsQ[response, "HTTP/1.1 101 "] &&

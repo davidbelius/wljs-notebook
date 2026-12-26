@@ -141,6 +141,24 @@ tests = {
         ],
         True,
         TestID -> "oversized frame rejected from header"
+    ],
+    VerificationTest[
+        Module[{handler = makeHandler[11], client = testSocket[11]},
+            WebSocketUStreamHandler[handler, client, StringToByteArray[
+                "GET / HTTP/1.1\r\nupgrade:\tWebSocket\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==  \r\n\r\n"]];
+            Length[writes[11]] == 1 &&
+                StringContainsQ[ByteArrayToString[First[writes[11]]],
+                    "sec-websocket-accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n"] &&
+                !closed[11]
+        ],
+        True,
+        TestID -> "field names and upgrade token ignore case while the key preserves case"
+    ],
+    VerificationTest[
+        !WebSocketUPacketQ[testSocket[12], StringToByteArray[
+            "GET / HTTP/1.1\r\nUpgrade: websocket\r\nX-Sec-WebSocket-Key: unrelated\r\n\r\n"]],
+        True,
+        TestID -> "a different header cannot supply the key"
     ]
 };
 
