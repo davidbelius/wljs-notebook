@@ -308,18 +308,14 @@ getConnetionsByClient[client_] :=
 $connections[client]; 
 
 
-handshakeQ[client_, message_ByteArray] := 
-Module[{head, connections}, 
-	(*Result: DataStructure[HashSet]*)
-	connections = getConnetionsByClient[client]; 
-	head = ByteArrayToString[BytesUSplit[message, $httpEndOfHead -> 1][[1]]]; 
-
-	(*Return: True | False*)
-	(!DataStructureQ[connections] || !connections["MemberQ", client]) && 
-	Length[message] != StringLength[head] && 
-	StringContainsQ[head, StartOfString ~~ "GET /"] && 
-	StringContainsQ[head, StartOfLine ~~ "Upgrade: websocket"]
-]; 
+handshakeQ[client_, message_ByteArray] :=
+Module[{parts = BytesUSplit[message, $httpEndOfHead -> 1], head},
+	If[Length[parts] != 2 || frameQ[client, message], Return[False]];
+	head = ByteArrayToString[First[parts]];
+	StringStartsQ[head, "GET /"] &&
+	ToLowerCase[HTTPUHeaderValue[head, "Upgrade"]] === "websocket" &&
+	HTTPUHeaderValue[head, "Sec-WebSocket-Key"] =!= ""
+];
 
 
 frameQ[client_, message_ByteArray] := 
@@ -366,7 +362,7 @@ Module[{firstByte},
 handshake[client_, message_ByteArray] := 
 Module[{messageString, key, acceptKey}, 
 	messageString = ByteArrayToString[message]; 
-	key = StringExtract[messageString, "Sec-WebSocket-Key: " -> 2, "\r\n" -> 1]; 
+	key = HTTPUHeaderValue[messageString, "Sec-WebSocket-Key"];
 	acceptKey = createAcceptKey[key]; 
 	
 	(*Return: ByteArray[]*)
