@@ -18,7 +18,7 @@ MarkdownQ[t_Transaction] := ( StringMatchQ[t["Data"], ".md"~~___] )
     
 rootFolder = $InputFileName // DirectoryName;
 
-evaluator  = StandardEvaluator`StandardEvaluator["Name" -> "Markdown Evaluator", "InitKernel" -> init, "Pattern"-> (_?MarkdownQ), "Priority"->(1)];
+evaluator  = StandardEvaluator`StandardEvaluator["Name" -> "Markdown Evaluator", "InitKernel" -> init, "Pattern"-> (_?MarkdownQ), "Priority"->(1), "RequiresKernelLink" -> False];
 
     StandardEvaluator`ReadyQ[evaluator, k_] := (
         If[! TrueQ[k["ReadyQ"] ] || ! TrueQ[k["ContainerReadyQ"] ],
@@ -30,10 +30,18 @@ evaluator  = StandardEvaluator`StandardEvaluator["Name" -> "Markdown Evaluator",
         ]
     );
 
-StandardEvaluator`EvaluateTransaction[evaluator, k_, t_] := Module[{list},
-    t["Evaluator"] = Internal`Kernel`MarkdownEvaluator;
+displayMarkup[t_, display_, data_] := (
+    EventFire[t, "Result", <|"Data" -> data, "Meta" -> Sequence["Display" -> display, "Hash" -> CreateUUID[]]|>];
+    EventFire[t, "Finished", True];
+);
 
-    t["Data"] = "<dummy>"<>StringDrop[t["Data"], 4]<>"</dummy>";
+StandardEvaluator`EvaluateTransaction[evaluator, k_, t_] := Module[{body},
+    body = StringDrop[t["Data"], Min[4, StringLength[t["Data"]]]];
+    (* The browser can render ordinary Markdown directly. Embedded WLX
+       evaluation requires the linked kernel's MarkdownEvaluator. *)
+    If[k["UsesKernelLink"] === False, Return[displayMarkup[t, "markdown", body]]];
+    t["Evaluator"] = Internal`Kernel`MarkdownEvaluator;
+    t["Data"] = "<dummy>" <> body <> "</dummy>";
 
     Print[evaluator, "Kernel`SubmitTransaction!"];
     GenericKernel`SubmitTransaction[k, t];  
@@ -46,13 +54,9 @@ init[k_] := Module[{},
 
 LaTeXQ[t_Transaction] := (StringMatchQ[t["Data"], ".latex"~~___] )
  
-evaluator2  = StandardEvaluator`StandardEvaluator["Name" -> "LateX Evaluator", "InitKernel" -> init, "Pattern"-> (_?LaTeXQ), "Priority"->(1)];
-StandardEvaluator`EvaluateTransaction[evaluator2, _, t_] := Module[{list},
-    t["Data"] = StringDrop[t["Data"], 7];
-
-    EventFire[t, "Result", <|"Data" -> t["Data"], "Meta" -> Sequence["Display"->"latex", "Hash"->CreateUUID[] ] |>];
-    EventFire[t, "Finished", True];
-];
+evaluator2  = StandardEvaluator`StandardEvaluator["Name" -> "LateX Evaluator", "InitKernel" -> init, "Pattern"-> (_?LaTeXQ), "Priority"->(1), "RequiresKernelLink" -> False];
+StandardEvaluator`EvaluateTransaction[evaluator2, _, t_] :=
+    displayMarkup[t, "latex", StringDrop[t["Data"], Min[7, StringLength[t["Data"]]]]];
 
 StandardEvaluator`ReadyQ[evaluator2, _] := True 
 
