@@ -25,14 +25,13 @@ ProcessString[pstr_String, OptionsPattern[]] := Module[{str, open, close, singul
           tokenizer[#, -1, str] & /@ close], #["pos"][[1]] &];
 
 
-      fetchInnerText[tokens, str, OptionValue["Trimmer"], commentsList];
       tokens = Join[tokens, fetchInnerText[tokens, str, OptionValue["Trimmer"], commentsList]];
       tokens = SortBy[tokens, #["pos"][[1]] &];
 
       
 
       (* build AST tree *)
-      tree = Block[{$RecursionLimit = Max[$RecursionLimit, 3000]}, ast[tokens, str]];
+      tree = ast[tokens, str];
       If[FailureQ[tree], Return[$Failed] ];
 
       (* generate rules of string replacement *)
@@ -210,114 +209,43 @@ fetchInnerText = Function[{t, str, trimmer, htmlcomments},
     StringLength[#["content"]] > 0 &]
    ];
 
-(*** Absctract Syntax Tree Builder   ***)
-(*   goest one time thorugh the tokens *)
+(*** Abstract syntax tree builder ***)
 
-(* all nested groups flats to zero-level *)
-(* nested groups are fobidden. do not use them for List[List[]]! *)
-TokenGroup[{Token[A___], TokenGroup[B_], n___}] := TokenGroup[Flatten[{Token[A], B, n}]]
+ast::nonballanced = "Unbalanced tag `` at ``.";
 
-(* i :> WL *)
+(* Each open tag saves its preceding siblings. Closing it restores the
+   parent and appends one complete node. Siblings never require recursion. *)
+tokenGroup[{}] := Null
+tokenGroup[{one_}] := one
+tokenGroup[nodes_List] := TokenGroup[nodes]
 
-ast::nonballanced = "Non ballanced: ``";
-
-ast[tokens_List, original_String] := 
- Module[{level = 0, index = 1, bra, depth, head, exp = {}, last = {}, group, tail},
-
-  If[AnyTrue[tokens, FailureQ],
-    Return[$Failed];
-  ];
-
-  (* bra stands for the level of hierarch. *)
-  bra = 0; depth = 0;
-  If[Length[tokens] == 0, Return[Null]];
-  
-  (* if this is a singular token, i.e. <br/> *)
-  If[(head = First[tokens])["type"] == 0, 
-   If[Length[tokens] > 1, 
-
-    (* process the rest independently *)
-    With[{processed = ast[Drop[tokens, 1], original]},
-      If[FailureQ[processed], Return[processed] ];
-      Return[TokenGroup[Flatten[{Token["Singular", head], processed}] ] ]
-    ] 
-   , 
-
-    (* return that one *)
-    Return[Token["Singular", head]]];
-   ];
-  
-  (* if our tokens are non-singular *)
-  
-  bra = 1;
+ast[tokens_List, _String] := Module[{stack = {}, nodes = {}, parent, open, node, bad = None},
+  If[AnyTrue[tokens, FailureQ], Return[$Failed]];
   Do[
-  
-   With[{t = tokens[[i]] (* current tail (or head, it depends) of the tag *)},
-    bra += t["type"];
-
-    (* if the level of nesting goes back to the original position *)
-    If[bra == 0,
-     (* check if we found the closing tag of one we started with*)
-     If[t["head"] == head["head"],
-      
-      (* extract the entire expression undeneath *)
-      exp = Take[tokens, i];
-      last = Drop[tokens, i];
-
-      tail = t;
-      Break[];
-      
-      ]
-     ,
-
-     (* we are still in the nested structure *)
-     depth++;
-     ];
-    
-    ]
-   
-   , {i, 2, Length[tokens]}];
-  
-  group = {};
-  
-
-  exp = If[depth > 0,
-    (* if it contains subexpressions *)
-
-    If[Length[exp] == 0,
-      Message[ast::nonballanced, StringTemplate["tag `` at ``"][head["head"], head["pos"] ] ];
-      Return[$Failed];
-    ];
-
-    
-
-    Token["Nested", head, tail, 
-     ast[Drop[Drop[exp, 1], -1], original]
-    ]
-    ,
-
-    (* if not *)
-    
-      If[!AssociationQ[tail],
-        Message[ast::nonballanced, StringTemplate["tag `` at `` probably is not closed"][head["head"], head["pos"] ] ];
-        Return[$Failed];
-      ];
-    
-      Token["Normal", head, tail]
-    ];
-  
-  (* parse the rest *)
-  If[Length[last] > 0,
-    With[{processed = ast[last, original]},
-      If[FailureQ[processed], Return[processed] ];
-
-      TokenGroup[Flatten[{exp, processed}] ]
-    ]
-   
-   ,
-   exp
-   ]
-  
+    Switch[t["type"],
+      0, AppendTo[nodes, Token["Singular", t]],
+      1, AppendTo[stack, {t, nodes}]; nodes = {},
+      -1,
+        If[stack === {}, bad = t; Break[]];
+        parent = Last[stack];
+        stack = Most[stack];
+        open = First[parent];
+        If[t["head"] =!= open["head"], bad = t; Break[]];
+        node = If[nodes === {},
+          Token["Normal", open, t],
+          Token["Nested", open, t, tokenGroup[nodes]]
+        ];
+        nodes = Append[Last[parent], node],
+      _, bad = t; Break[]
+    ],
+    {t, tokens}
+  ];
+  If[bad === None && stack =!= {}, bad = First[Last[stack]]];
+  If[bad =!= None,
+    Message[ast::nonballanced, bad["head"], bad["pos"]];
+    Return[$Failed]
+  ];
+  tokenGroup[nodes]
 ]
 
 (*** Placeholder generator ***)
