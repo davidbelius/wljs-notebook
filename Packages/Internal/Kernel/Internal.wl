@@ -23,7 +23,7 @@ ByteUMask::usage =
 "ByteUMask[key, data] returns masked data.";
 
 HTTPUHeaderValue::usage =
-"HTTPUHeaderValue[head, name] returns the first value of a case-insensitive HTTP field, or an empty string.";
+"HTTPUHeaderValue[head, name, default] returns the first value of a case-insensitive HTTP field. The default is an empty string.";
 
 BytesUPosition::usage = 
 "BytesUPosition[data, sep, n] n position of sep in data"; 
@@ -109,10 +109,10 @@ Module[{position},
 
 (* Only field names are case insensitive. Values such as WebSocket keys
    must retain their original case. *)
-HTTPUHeaderValue[head_String, name_String] := With[{prefix = name <> ":"},
+HTTPUHeaderValue[head_String, name_String, default_ : ""] := With[{prefix = name <> ":"},
     With[{line = SelectFirst[StringSplit[head, "\r\n"],
         StringStartsQ[#, prefix, IgnoreCase -> True] &, ""]},
-        If[line === "", "", StringTrim[StringDrop[line, StringLength[prefix]]]]
+        If[line === "", default, StringTrim[StringDrop[line, StringLength[prefix]]]]
     ]
 ];
 
