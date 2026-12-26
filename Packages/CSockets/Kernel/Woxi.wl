@@ -23,6 +23,7 @@ Echo["[Packages/Woxi] Using native sockets in the Woxi runtime."];
 $nextSocketId = 0;
 
 registerNativeSocket[socket_] := Module[{uuid, id},
+    If[Head[socket] =!= SocketObject, Return[$Failed]];
     uuid = socket["UUID"];
     id = socketIds[uuid];
 
@@ -102,6 +103,7 @@ createAsynchronousTask[socketId_Integer, handler_, OptionsPattern[]] := Module[{
             "Error" -> forwardSocketEvent["Error", socketId, handler]
         |>
     ];
+    If[Head[listener] =!= SocketListener, Return[$Failed]];
     listenerObjects[listener[[1]]] = listener;
     {listener, listener[[1]]}
 ];

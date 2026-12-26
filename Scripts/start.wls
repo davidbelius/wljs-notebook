@@ -370,10 +370,17 @@ http["MessageHandler", "File"]  = GetFileURequestQ[AppExtensions`HTTPFileExtensi
   ImportUFile[#, "Base":>$ExposedDirectories, "Routes":>$ExposedRoutes] &
 )
 
-(* Open HTTP port *)
-SocketListen[USocketOpen[$Env["host"], $Env["http"]], tcp@#&]
+(* Binding can fail on creation or when the adapter starts listening. *)
+requireListener[port_, handler_, options___Rule] := With[{socket = USocketOpen[$Env["host"], port]},
+  If[!MatchQ[socket, USocketObject[_Integer]] ||
+     !MatchQ[SocketListen[socket, handler, options], _USocketListener],
+    Print["[Startup] Cannot listen on ", $Env["host"], " port ", port, "."];
+    Exit[1]
+  ]
+];
 
-Print["Staring WS/HTTP server..."];
+Print["Starting WS/HTTP server..."];
+requireListener[$Env["http"], tcp@#&];
 
 ws = WebSocketUHandler[]
 $Server["WebSocketUHandler"] = ws;
@@ -382,7 +389,7 @@ $Server["WebSocketUHandler"] = ws;
 ws["MessageHandler", "Evaluate"]  = Function[True] -> WLJSTransportHandler
 
 (* Open WebSockets port *)
-SocketListen[USocketOpen[$Env["host"], $Env["ws"] ], Function[packet,
+requireListener[$Env["ws"], Function[packet,
   WebSocketUStreamHandler[ws, packet["SourceSocket"], packet["DataByteArray"]]
 ], "SocketEventsHandler" -> Function[{event, client},
   If[MemberQ[{"Closed", "Error"}, event], WebSocketUDisconnect[ws, client]];
