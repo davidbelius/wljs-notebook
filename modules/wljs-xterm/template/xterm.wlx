@@ -113,7 +113,7 @@ App[request_] := Module[{client, channel, target}, With[{
                 With[{mp = Promise[]},
                     target[URLDecode[data], mp];
                     Then[mp, Function[msg,
-                        WebUISubmit[UIXtermResolve[URLEncode[UIXtermColorize @ CodeFormat[msg["Data"], 	Airiness->0.5, 	"LineWidth"->50]]], client];
+                        WebUISubmit[UIXtermResolve[URLEncode[UIXtermColorize @ terminalFormatter[msg["Data"]]]], client];
                     ] ];
                 ];
             ]}];
