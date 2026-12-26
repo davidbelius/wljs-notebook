@@ -22,6 +22,25 @@ test.afterAll(async () => {
   await server?.close();
 });
 
+test('New Notebook opens an editable file on the standalone server', async ({ page }) => {
+  // Only create files through the home page in the isolated server's folder.
+  test.skip(!server, 'Requires WLJS_WOXI_EXECUTABLE');
+  if (!server) return;
+  test.setTimeout(180000);
+  await page.goto(server.url + '/', { timeout: 60000 });
+  await page.getByRole('button', { name: 'New Notebook', exact: true }).last().click();
+  await page.waitForURL('**/folder/**', { timeout: 60000 });
+  const file = decodeURIComponent(new URL(page.url()).pathname.slice('/folder/'.length));
+  expect(path.dirname(file)).toBe(server.documents);
+  expect(path.extname(file)).toBe('.wln');
+  expect((await fs.stat(file)).isFile()).toBe(true);
+  const input = page.locator('.cin .cm-content').first();
+  await input.click({ timeout: 30000 });
+  await page.keyboard.insertText('17*23');
+  await page.keyboard.press('Shift+Enter');
+  await expect(page.locator('.cout .cm-content').first()).toHaveText('391', { timeout: 40000 });
+});
+
 test('ordinary cells use one Woxi session and save their outputs', async ({ page }) => {
   test.setTimeout(180000);
   const directory = await fs.mkdtemp(path.join(server?.documents ?? os.tmpdir(), 'wljs-woxi-'));
