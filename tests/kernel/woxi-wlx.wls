@@ -30,4 +30,9 @@ template = CoffeeLiqueur`WLX`ProcessString[
     "<TestComponent Title={title}><Foo/><Bar/></TestComponent>"];
 check[Block[{title = "hello", Foo = "a", Bar = "b"},
     ReleaseHold[template]] === {{"a", "b"}, "hello"}, "children and component options"];
+
+formatter = Get[FileNameJoin[{Directory[], "modules", "wljs-xterm", "src", "FormatOutput.wl"}]];
+check[If[MemberQ[$Packages, "CodeFormatter`"],
+    StringTrim[formatter["a=1+2"]] === "a = 1 + 2",
+    formatter["a=1+2"] === "a=1+2"], "optional terminal formatter"];
 Print["Woxi WLX rendering passed"];

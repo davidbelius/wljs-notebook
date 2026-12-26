@@ -10,7 +10,6 @@ BeginPackage["CoffeeLiqueur`Extensions`Terminal`", {
     "CoffeeLiqueur`UInternal`",
     "CoffeeLiqueur`Extensions`CommandPalette`",
     "CoffeeLiqueur`WLJS`Tools`","CoffeeLiqueur`WLJS`Transport`",
-    "CodeFormatter`",
     "CoffeeLiqueur`UObjects`"
 }]
 
@@ -35,9 +34,6 @@ Needs["CoffeeLiqueur`ExtensionManager`" -> "WLJSPackages`"];
 
 Needs["CoffeeLiqueur`Notebook`SettingsUtils`"->"settings`", FileNameJoin[{"Frontend", "Settings.wl"}] ];
 
-CodeFormatter`$DefaultLineWidth = 120;
-SetOptions[CodeFormatter`CodeFormatCST, CodeFormatter`Airiness -> -0.75, CodeFormatter`BreakLinesMethod -> "LineBreakerV2"];
-
 UIXtermColorize[str_String] := StringReplace[str, {
     x: RegularExpression["\"[^\"]+\""] :> StringJoin["\\x1b[38;5;137m", x, "\\x1b[0m"],
     d: RegularExpression["[\\-?\\d*\\.?\\d*]+"] :> StringJoin["\\x1b[38;5;96m", d, "\\x1b[0m"],
@@ -48,6 +44,7 @@ UIXtermColorize[str_String] := StringReplace[str, {
   }]
 
 rootDir = $InputFileName // DirectoryName // ParentDirectory;
+terminalFormatter := terminalFormatter = Get[FileNameJoin[{rootDir, "src", "FormatOutput.wl"}]];
 xTerm = ImportComponent[FileNameJoin[{rootDir, "template", "xterm.wlx"}] ];
 
 With[{http = AppExtensions`HTTPUHandler},
