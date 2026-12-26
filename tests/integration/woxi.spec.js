@@ -1,0 +1,63 @@
+// @ts-check
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+const host = process.env.WLJS_WOXI_TEST_URL;
+test.skip(!host, 'Requires a local WLJS server started with backend woxi');
+
+test('ordinary cells use one Woxi session and save their outputs', async ({ page }) => {
+  test.setTimeout(180000);
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'wljs-woxi-'));
+  const file = path.join(directory, 'notebook.wln');
+  const input = page.locator('.cin .cm-content').first();
+  const output = page.locator('.cout .cm-content').first();
+  const submit = async (code) => {
+    await input.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText(code);
+    await page.keyboard.press('Shift+Enter');
+  };
+  const open = async (name) => {
+    // Save shortcuts belong to the full notebook window.
+    await page.goto(host + '/' + encodeURIComponent(name), { timeout: 60000 });
+    await expect(input).toBeVisible({ timeout: 30000 });
+  };
+  try {
+    await fs.copyFile(path.join(__dirname, 'notebook.wln'), file);
+    await open(file);
+    await submit('{$Version, 17*23}');
+    await expect(output).toHaveText(/Woxi.*391/, { timeout: 40000 });
+    await submit('wljsProbe[t_] := t^3 + 2 t; wljsProbe[7]');
+    await expect(output).toHaveText('357', { timeout: 15000 });
+    await submit('wljsProbe[4]');
+    await expect(output).toHaveText('72', { timeout: 15000 });
+    await submit('ToCharacterCode["λ"]');
+    await expect(output).toHaveText('{955}', { timeout: 15000 });
+    await submit('FileNameTake[NotebookDirectory[]]');
+    await expect(output).toHaveText(path.basename(directory), { timeout: 15000 });
+    await submit('Plot[x^2, {x, -1, 1}]');
+    const plot = page.getByRole('img', { name: 'Woxi graphic' });
+    await expect(plot).toBeVisible({ timeout: 20000 });
+    await expect.poll(() => plot.evaluate(image =>
+      image instanceof HTMLImageElement && image.naturalWidth > 0)).toBe(true);
+
+    await submit('wljsProbe[9]');
+    await expect(output).toHaveText('747', { timeout: 15000 });
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect.poll(() => fs.readFile(file, 'utf8'), { timeout: 15000 }).toContain('747');
+    const reopened = path.join(directory, 'reopened.wln');
+    await fs.copyFile(file, reopened);
+    await open(reopened);
+    await expect(input).toContainText('wljsProbe[9]');
+    await expect(output).toHaveText('747');
+    await submit('wljsProbe[5]');
+    await expect(output).toHaveText('135', { timeout: 20000 });
+    await submit('.md\n# Markdown still works');
+    await expect(page.locator('.cout h1')).toHaveText('Markdown still works', { timeout: 15000 });
+  } finally {
+    await page.close();
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
