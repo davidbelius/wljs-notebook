@@ -1,8 +1,9 @@
-(* Run with symjascript -script tests/kernel/woxi-evaluator.wls /path/to/woxi
+(* Run with woxi run tests/kernel/woxi-evaluator.wls,
+   symjascript -script tests/kernel/woxi-evaluator.wls /path/to/woxi
    or wolframscript -file tests/kernel/woxi-evaluator.wls /path/to/woxi. *)
 Internal`SymjaQ = StringStartsQ[$Version, "Symja"];
-Internal`WoxiQ = False;
-Internal`WolframQ = !Internal`SymjaQ;
+Internal`WoxiQ = StringStartsQ[$Version, "Woxi"];
+Internal`WolframQ = !Internal`SymjaQ && !Internal`WoxiQ;
 PacletDirectoryLoad[Directory[]];
 PacletDirectoryLoad[FileNameJoin[{Directory[], "Packages"}]];
 Needs["CoffeeLiqueur`Notebook`Kernel`"];
@@ -12,7 +13,8 @@ Needs["CoffeeLiqueur`Misc`Events`"];
 Get[FileNameJoin[{Directory[], "Frontend", "Woxi.wl"}]];
 
 check[ok_, name_] := If[!TrueQ[ok], Print["FAIL: ", name]; Exit[1]];
-check[CoffeeLiqueur`Notebook`Woxi`RegisterEvaluator[Last[$ScriptCommandLine]], "registration"];
+executable = If[Internal`WoxiQ && Length[$ScriptCommandLine] == 1, First[$CommandLine], Last[$ScriptCommandLine]];
+check[CoffeeLiqueur`Notebook`Woxi`RegisterEvaluator[executable], "registration"];
 kernel = CoffeeLiqueur`Notebook`Kernel`Kernel["ReadyQ" -> True];
 container = CoffeeLiqueur`Notebook`Evaluator`Container[kernel];
 finished = {}; failures = {};

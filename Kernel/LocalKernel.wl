@@ -8,6 +8,7 @@ BeginPackage["CoffeeLiqueur`Notebook`LocalKernel`", {"CoffeeLiqueur`Misc`Async`"
 *)
 
 LocalKernel;
+$LocalKernelType::usage = "Constructor used by LocalKernel for both automatic and user-created sessions.";
 
 Begin["`Private`"]
 
@@ -34,8 +35,8 @@ Needs["CoffeeLiqueur`ExtensionManager`" -> "af`"];
 
 CreateUType[LocalKernelObject, GenericKernel`Kernel, {"RootDirectory"->Directory[], "CreatedQ"->False, "StandardOutput"->Null, "InitList"-> {}, "Host"->"127.0.0.1",  "ReadyQ"->False, "State"->"Undefined", "wolframscript" -> ("\""<>First[$CommandLine]<>"\" -wstp")}]
 
-(* just a legacy alias, harmless *)
-LocalKernel[opts___] := LocalKernelObject[opts]
+$LocalKernelType = LocalKernelObject;
+LocalKernel[opts___] := $LocalKernelType[opts]
 
 heartBeat[k_] := Module[{ok = True, orig}, With[{secret = CreateUUID[]},
     EventHandler[secret, {_ -> Function[Null, ok = True]}];

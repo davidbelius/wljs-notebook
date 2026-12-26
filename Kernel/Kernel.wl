@@ -29,7 +29,7 @@ init[o_] := With[{uid = CreateUUID[]},
     o
 ];
 
-CreateUType[Kernel, init, {"Packages"->{}, "Name"->"Unknown Kernel", "Dead"->True}]
+CreateUType[Kernel, init, {"Packages"->{}, "Name"->"Unknown Kernel", "Dead"->True, "UsesKernelLink"->True}]
 
 Kernel /: KernelQ[_Kernel] := True
 

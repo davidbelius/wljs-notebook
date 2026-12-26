@@ -26,7 +26,15 @@ Needs["CoffeeLiqueur`Notebook`Evaluator`" -> "StandardEvaluator`"]
 Needs["CoffeeLiqueur`Notebook`AppExtensions`" -> "AppExtensions`"];
 
 
-initializeKernel[parameters_][kernel_] := With[{
+initializeKernel[parameters_][kernel_] := If[kernel["UsesKernelLink"] === False,
+  kernel["Container"] = StandardEvaluator`Container[kernel];
+  kernel["ContainerReadyQ"] = True;
+  kernel["State"] = "Initialized";
+  EventFire[kernel, "State", "Initialized"],
+  initializeLinkedKernel[parameters, kernel]
+]
+
+initializeLinkedKernel[parameters_, kernel_] := With[{
   wsPort = parameters["env", "ws2"], 
   hash = kernel["Hash"],
   spinner = Notifications`Spinner["Topic"->"Initialization of the Kernel", "Body"->"Please, wait"],
