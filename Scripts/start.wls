@@ -267,9 +267,13 @@ If[FailureQ[
   Exit[0]
 ] &/@ WLJSPackages`Includes["frontend"]; 
 
+If[Internal`WoxiQ,
+  $Env["backend"] = "woxi";
+  LocalKernel`$LocalKernelType = CoffeeLiqueur`Notebook`Woxi`WorkerKernel;
+];
 If[Lookup[$Env, "backend", ""] === "woxi",
   Get[FileNameJoin[{Directory[], "Frontend", "Woxi.wl"}]];
-  If[CoffeeLiqueur`Notebook`Woxi`RegisterEvaluator[Lookup[$Env, "woxiExecutable", "woxi"]] =!= True,
+  If[CoffeeLiqueur`Notebook`Woxi`RegisterEvaluator[Lookup[$Env, "woxiExecutable", If[Internal`WoxiQ, First[$CommandLine], "woxi"]]] =!= True,
     Print["[Startup] Cannot register the requested Woxi backend."];
     Exit[1]
   ]

@@ -25,12 +25,19 @@ init[o_] := With[{uid = CreateUUID[]},
     o
 ];
 
-CreateUType[StandardEvaluator, init, {"Priority"->Infinity, "InitKernel"->Identity, "Pattern"->(_), "Name"->"Untitled Static Evaluator"}]
+CreateUType[StandardEvaluator, init, {"Priority"->Infinity, "InitKernel"->Identity, "Pattern"->(_), "Name"->"Untitled Static Evaluator", "RequiresKernelLink"->True}]
+
+(* A worker can handle transactions over its own transport. Only initialize
+   extensions that can run on that transport or entirely in the frontend. *)
+evaluators[k_] := If[k["UsesKernelLink"] === False,
+    Select[eList, #["RequiresKernelLink"] === False &],
+    eList
+]
 
 (* static structure with a single instance or??? *)
 Container[k_(*Kernel*)] := Module[{},
     (* perform initial tuning of a Kernel *)
-    #["InitKernel"][k] &/@ eList;
+    #["InitKernel"][k] &/@ evaluators[k];
     InitializedContainer[k]
 ]
 
@@ -41,7 +48,7 @@ InitializedContainer[k_(*Kernel*)][t_Transaction, context_Association] := Module
     Print["Standard Eval"];
 
     t["EvaluationContext"] = context;
-    evaluator = t /. Flatten[{#["Pattern"] -> #} &/@ eList]; (* apply patterns like t /. {_ -> evaluator 1, _?watever -> evaluator 2} *)
+    evaluator = t /. Flatten[{#["Pattern"] -> #} &/@ evaluators[k]]; (* apply patterns like t /. {_ -> evaluator 1, _?watever -> evaluator 2} *)
 
     state = (ReadyQ[evaluator, k]);
     If[!TrueQ[state], EventFire[t, "Error", state]; Return[t] ];
@@ -61,7 +68,7 @@ InitializedContainer[k_(*Kernel*)][$Aborted, notebook_:Automatic] := Module[{dip
         diposableToken = Null;
     ];
 
-    TerminateTransactions[#, diposableToken, k, notebook] &/@ Flatten[eList];
+    TerminateTransactions[#, diposableToken, k, notebook] &/@ evaluators[k];
     ClearAll[diposableToken];
 ]
 

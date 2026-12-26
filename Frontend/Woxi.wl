@@ -2,14 +2,17 @@ BeginPackage["CoffeeLiqueur`Notebook`Woxi`", {
   "CoffeeLiqueur`Misc`Async`",
   "CoffeeLiqueur`Misc`Events`",
   "CoffeeLiqueur`Misc`Events`Promise`",
+  "CoffeeLiqueur`UObjects`",
   "CoffeeLiqueur`Notebook`Transactions`"
 }]
 
 RegisterEvaluator::usage = "RegisterEvaluator[executable] uses a persistent Woxi worker for ordinary input cells.";
+WorkerKernel::usage = "WorkerKernel[opts] creates a kernel backed by a Woxi notebook worker.";
 
 Begin["`Private`"]
 
 Needs["CoffeeLiqueur`Notebook`Evaluator`" -> "eval`"];
+Needs["CoffeeLiqueur`Notebook`Kernel`" -> "kernel`"];
 Needs["CoffeeLiqueur`Notebook`" -> "nb`"];
 Needs["CoffeeLiqueur`Notebook`AppExtensions`" -> "app`"];
 
@@ -164,16 +167,44 @@ update[key_String, widget_String, values_List] := Module[{id = session[key], p},
 
 initialize[k_] := With[{key = k["Hash"]},
   stop[key, "Kernel restarted."];
+  If[Head[k] === WorkerKernel, Return[]];
   EventHandler[EventClone[k], {
     "Exit" -> Function[Null, stop[key, "Kernel closed."]],
     "State" -> Function[state, If[state === "Stopped", stop[key, "Kernel stopped."]]]
   }]
 ];
 
+(* WLJS and the worker communicate on the server. A browser needs only
+   the existing notebook connection. The process starts on first use. *)
+CreateUType[WorkerKernel, kernel`Kernel, {
+  "Name" -> "Woxi", "RootDirectory" -> Directory[], "UsesKernelLink" -> False,
+  "ReadyQ" -> False, "ContainerReadyQ" -> False, "State" -> "Undefined"
+}];
+
+WorkerKernel /: kernel`Start[k_WorkerKernel] := (
+  k["Dead"] = False;
+  k["State"] = "Starting";
+  k["ReadyQ"] = True;
+  EventFire[k, "Connected", True]
+);
+
+stopKernel[k_] := (
+  k["ReadyQ"] = False;
+  k["ContainerReadyQ"] = False;
+  k["Dead"] = True;
+  k["State"] = "Stopped";
+  stop[k["Hash"], "Kernel stopped."];
+  EventFire[k, "State", "Stopped"]
+);
+
+WorkerKernel /: kernel`Restart[k_WorkerKernel] := (stopKernel[k]; kernel`Start[k]);
+WorkerKernel /: kernel`Unlink[k_WorkerKernel] := (stopKernel[k]; EventFire[k, "Exit", True]);
+WorkerKernel /: kernel`AbortEvaluation[k_WorkerKernel] := stop[k["Hash"], "Woxi aborted. The session was reset."];
+
 RegisterEvaluator[executable_String] := (
   app`HeaderAssets = Append[app`HeaderAssets, <|"Type" -> "JS", "Path" -> "/Views/Common/Assets/woxi.js"|>];
   (* Extension-specific evaluators (.md, .js, ...) keep their higher priority. *)
-  evaluator = eval`StandardEvaluator["Name" -> "Woxi", "InitKernel" -> initialize, "Priority" -> 998];
+  evaluator = eval`StandardEvaluator["Name" -> "Woxi", "InitKernel" -> initialize, "Priority" -> 998, "RequiresKernelLink" -> False];
   eval`ReadyQ[evaluator, k_] := TrueQ[k["ReadyQ"]];
   eval`EvaluateTransaction[evaluator, k_, t_] := submit[k["Hash"], t, executable];
   eval`TerminateTransactions[evaluator, token_, k_, notebook_] := With[{key = k["Hash"]},

@@ -158,10 +158,11 @@ checkWSLink[notebook_, client_, event_String, log_String, p_:Null] := With[{
     (*/* check if connected already */*)
     Echo["[Views/Notebook] Checking the evaluation-kernel WebSocket link."];
 
-    If[notebook["WebSocketQ"] === True, 
-        Echo["[Views/Notebook] The evaluation-kernel WebSocket is already connected."];
+    If[notebook["WebSocketQ"] === True ||
+       (notebook["Evaluator"]["Kernel"]["UsesKernelLink"] === False &&
+        TrueQ[notebook["Evaluator"]["Kernel"]["ContainerReadyQ"]]),
         EventFire[promise, "Resolve", True];
-        Return[];
+        Return[promise];
     ];
 
     (*/* check if has working kernel */*)
@@ -839,9 +840,12 @@ evaluateCell[cell_, notebook_, secret_String, log_String, kernels_, cli_, modals
 
 evaluateCellPromised[cell_, notebook_, secret_String, log_String, kernels_, cli_, modals_, parameters_, extensions__] := With[{p = Promise[]},
     Then[evaluateCell[cell, notebook, secret, log, kernels, cli, modals, parameters, extensions], Function[Null,
-        GenericKernel`Send[notebook["Evaluator"]["Kernel"],  (  
-            EventFire[Internal`Kernel`RemoteEvent[ p[[1]] ], "Resolve", True];
-        )];
+        If[notebook["Evaluator"]["Kernel"]["UsesKernelLink"] === False,
+            EventFire[p, "Resolve", True],
+            GenericKernel`Send[notebook["Evaluator"]["Kernel"], (
+                EventFire[Internal`Kernel`RemoteEvent[ p[[1]] ], "Resolve", True];
+            )]
+        ];
     ]];
     p
 ];
