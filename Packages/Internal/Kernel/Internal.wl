@@ -87,8 +87,10 @@ BytesUPosition[byteArray_ByteArray, subByteArray_ByteArray, n_List] :=
 bytesPosition[byteArray, subByteArray, n]; 
 
 
-BytesUPosition[data_ByteArray, bytes_ByteArray, Span[n_Integer, All]] := 
-bytesPosition[data, bytes, Range[n, Round[Length[data] / Length[bytes]]]]; 
+BytesUPosition[data_ByteArray, bytes_ByteArray, Span[n_Integer, All]] :=
+With[{positions = bytesPosition[data, bytes, All]},
+    Drop[positions, Clip[n - 1, {0, Length[positions]}]]
+];
 
 
 BytesUSplit[data_ByteArray, separator_ByteArray -> n_Integer?Positive] := 

@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, '../..');
 const binary = realpathSync(process.argv[2] || path.join(root, '../Woxi/target/debug',
   process.platform === 'win32' ? 'woxi.exe' : 'woxi'));
 const checks = [
+  ['byte-positions', 'Byte position tests passed'],
   ['sockets', 'Woxi socket round trips passed'],
   ['http', 'Woxi HTTP round trip passed'],
   ['websocket', 'Woxi WebSocket round trip passed'],
