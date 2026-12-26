@@ -12,6 +12,7 @@ const binary = realpathSync(process.argv[2] || path.join(root, '../Woxi/target/d
 const checks = [
   ['sockets', 'Woxi socket round trips passed'],
   ['http', 'Woxi HTTP round trip passed'],
+  ['websocket', 'Woxi WebSocket round trip passed'],
   ['host', 'Woxi host kernel passed'],
   ['evaluator', 'Woxi evaluator passed'],
   ['notebook', 'Woxi notebook round trip passed'],

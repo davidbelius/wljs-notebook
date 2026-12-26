@@ -1,56 +1,18 @@
-Module[{
-	libLoad,
-	module
-},
-	libLoad[v_] := 	LibraryFunctionLoad[File[FileNameJoin[{
-									$InputFileName // DirectoryName // ParentDirectory, 
-									"LibraryResources", ToString[v], $SystemID,
-									"internal." <> Internal`DynamicLibraryExtension[]}] 
-						], "byteMask", {
-    					{LibraryDataType[ByteArray], "Shared"},
-    						Integer, 
-    						"ByteArray", 
-    						Integer
-  						}, 
-  						"ByteArray"
-	];
+Module[{libLoad, libraryFunction},
+    libLoad[v_] := LibraryFunctionLoad[File[FileNameJoin[{
+        $InputFileName // DirectoryName // ParentDirectory,
+        "LibraryResources", ToString[v], $SystemID,
+        "internal." <> Internal`DynamicLibraryExtension[]
+    }]], "byteMask", {{LibraryDataType[ByteArray], "Shared"}, Integer, "ByteArray", Integer}, "ByteArray"];
 
-	If[FailureQ[
-		libraryFunction = libLoad[7]
-	],
-		If[FailureQ[
-			libraryFunction = libLoad[6]
-		],
-			ClearAll[libLoad];
-			With[{c = Compile[{
-			        {maskingKey, _Integer, 1},
-			        {payload, _Integer, 1}
-		        }, 
-			        (*Return: PacketArray::[MachineInteger, 1]*)
-			        Table[BitXor[payload[[i]], maskingKey[[Mod[i - 1, 4] + 1]]], {i, 1, Length[payload]}]
-		        ]},
-                Function[{key, len1, payload, len2},
-                    c[payload // Normal, key // Normal]
-                ]	
-            ]
-		,
-			ClearAll[libLoad];
-			libraryFunction
-		]
-	,
-		ClearAll[libLoad];
-		libraryFunction
-	]
+    (* A kernel without LibraryLink can leave the load call unevaluated.
+       Only call a handle that was actually loaded. *)
+    libraryFunction = libLoad[7];
+    If[!MatchQ[libraryFunction, _LibraryFunction], libraryFunction = libLoad[6]];
+    If[MatchQ[libraryFunction, _LibraryFunction],
+        libraryFunction,
+        Function[{data, length, key, keyLength},
+            BitXor[Normal[data], PadRight[{}, length, Normal[key]]]
+        ]
+    ]
 ] // Quiet
-
-(*With[{c = Compile[{
-        {maskingKey, _Integer, 1},
-        {payload, _Integer, 1}
-    }, 
-        (*Return: PacketArray::[MachineInteger, 1]*)
-        Table[BitXor[payload[[i]], maskingKey[[Mod[i - 1, 4] + 1]]], {i, 1, Length[payload]}]
-    ]},
-    Function[{key, len1, payload, len2},
-        c[payload // Normal, key // Normal]
-    ]	
-]*)
