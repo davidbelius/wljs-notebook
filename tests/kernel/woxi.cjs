@@ -10,14 +10,15 @@ const root = path.resolve(__dirname, '../..');
 const binary = realpathSync(process.argv[2] || path.join(root, '../Woxi/target/debug',
   process.platform === 'win32' ? 'woxi.exe' : 'woxi'));
 const checks = [
-  ['byte-positions', 'Byte position tests passed'],
-  ['sockets', 'Woxi socket round trips passed'],
-  ['http', 'Woxi HTTP round trip passed'],
-  ['websocket', 'Woxi WebSocket round trip passed'],
-  ['wlx', 'Woxi WLX rendering passed'],
-  ['host', 'Woxi host kernel passed'],
-  ['evaluator', 'Woxi evaluator passed'],
-  ['notebook', 'Woxi notebook round trip passed'],
+  ['woxi-byte-positions', 'Byte position tests passed'],
+  ['woxi-sockets', 'Woxi socket round trips passed'],
+  ['socket-errors', 'Socket startup errors passed'],
+  ['woxi-http', 'Woxi HTTP round trip passed'],
+  ['woxi-websocket', 'Woxi WebSocket round trip passed'],
+  ['woxi-wlx', 'Woxi WLX rendering passed'],
+  ['woxi-host', 'Woxi host kernel passed'],
+  ['woxi-evaluator', 'Woxi evaluator passed'],
+  ['woxi-notebook', 'Woxi notebook round trip passed'],
 ];
 
 for (const [name, marker] of checks) {
@@ -25,7 +26,7 @@ for (const [name, marker] of checks) {
   try {
     // Neither a host kernel nor a fallback evaluator should be on PATH.
     // The notebook worker must use the same executable as the server.
-    const result = spawnSync(binary, ['run', `tests/kernel/woxi-${name}.wls`], {
+    const result = spawnSync(binary, ['run', `tests/kernel/${name}.wls`], {
       cwd: root,
       env: { ...process.env, PATH: home, HOME: home, TMPDIR: home, TEMP: home, TMP: home },
       encoding: 'utf8',
