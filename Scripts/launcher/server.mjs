@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { engines, inspect, launchArgs } from './backends.mjs';
 
+import { ready } from './readiness.mjs';
 import { hostedConfig } from './config.mjs';
 
 const hosted = hostedConfig(process.env);
@@ -22,6 +23,18 @@ let state = { phase: 'stopped' };
 let current;
 let operation = false;
 let attempt = 0;
+let inventory = new Map();
+let discovery;
+function discoverHosted() {
+  if (!discovery) {
+    discovery = Promise.all(Object.keys(engines).map(async id => {
+      const details = await inspect(id, '', hosted);
+      if (details.error) console.warn(id + ': ' + details.error);
+      inventory.set(id, details);
+    })).finally(() => { discovery = undefined; });
+  }
+  return discovery;
+}
 
 async function ports() {
   const names = ['http', 'ws', 'jtp', 'ws2'];
@@ -98,13 +111,12 @@ async function start(host, evaluator, paths, returnPath) {
       run.exited = true;
       done();
     }));
+    const websocketPorts = hosted ? (evaluator === 'woxi' ? [options.ws] : [options.ws, options.ws2]) : [];
     const deadline = Date.now() + timeout;
     while (!run.exited && Date.now() < deadline && id === attempt) {
-      if (run.ready && await fetch(internal, { signal: AbortSignal.timeout(1500) }).then(r => {
-        void r.body?.cancel();
-        return r.ok;
-      }, () => false)) {
-        state = { phase: 'running', host, evaluator, url, destination: destination(url, returnPath), attempt: id };
+      if (run.ready && await ready(internal, websocketPorts) && id === attempt && !run.exited) {
+        state = { phase: 'running', host, evaluator, url, destination: destination(url, returnPath), attempt: id,
+          ...(hosted ? { websocketPorts } : {}) };
         return;
       }
       await sleep(300);
@@ -165,6 +177,10 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && route === '/api/status') {
       const log = state.log || (operation || requestURL.searchParams.get('log') === '1' ? current?.log : undefined);
       const status = { ...state, busy: operation, log: hosted ? undefined : log };
+      if (hosted) {
+        status.state = state.phase === 'stopped' ? 'idle' : state.phase;
+        status.available = [...inventory].filter(([, details]) => !details.error).map(([id]) => id);
+      }
       if (state.url) {
         try { status.returnURL = destination(state.url, requestURL.searchParams.get('return') || '/'); }
         catch { status.returnURL = destination(state.url); }
@@ -181,8 +197,9 @@ const server = createServer(async (request, response) => {
       if (!Object.hasOwn(engines, id) || typeof path !== 'string') throw new Error('Invalid executable paths');
     }
     if (route === '/api/discover') {
+      if (hosted) await discoverHosted();
       const results = await Promise.all(Object.keys(engines).map(async id => {
-        const { env, ...details } = await inspect(id, paths[id], hosted);
+        const { env, ...details } = hosted ? inventory.get(id) : await inspect(id, paths[id]);
         return [id, hosted ? {
           label: engines[id].label, available: !details.error,
           ...(details.error ? { error: 'Engine unavailable' } : {})
@@ -208,8 +225,10 @@ const server = createServer(async (request, response) => {
   }
 });
 
-server.listen(Number(process.env.WLJS_LAUNCHER_PORT || 20558), loopback, () =>
-  console.log('WLJS backend selector at http://' + loopback + ':' + server.address().port + '/'));
+server.listen(Number(process.env.WLJS_LAUNCHER_PORT || 20558), loopback, () => {
+  console.log('WLJS backend selector at http://' + loopback + ':' + server.address().port + '/');
+  if (hosted) void discoverHosted();
+});
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {
   ++attempt;
   await stop();
