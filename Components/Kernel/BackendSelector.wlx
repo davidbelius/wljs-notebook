@@ -1,6 +1,6 @@
 Component[OptionsPattern[]] := With[{
   BackendName = If[TrueQ[Internal`WoxiQ], "Woxi", If[TrueQ[Internal`SymjaQ], "Symja", "Wolfram Engine"]],
-  EvaluatorLabel = If[Lookup[OptionValue["Env"], "backend", ""] === "woxi" && !TrueQ[Internal`WoxiQ], " · Default evaluator Woxi", ""],
+  EvaluatorLabel = If[Lookup[OptionValue["Env"], "backend", ""] === "woxi" && !TrueQ[Internal`WoxiQ], " · Default notebook evaluator · Woxi", ""],
   origin = Lookup[OptionValue["Env"], "launcherOrigin", ""],
   port = Lookup[OptionValue["Env"], "launcherPort", ""]
 },
@@ -9,7 +9,7 @@ Component[OptionsPattern[]] := With[{
     If[StringQ[port] && StringMatchQ[port, DigitCharacter..],
       switchLink[StringJoin["http://127.0.0.1:", port, "/"]], ""]]},
     <div class="text-xs px-4 py-1" style="-webkit-app-region:none">
-      <span>Backend <BackendName/><EvaluatorLabel/></span>
+      <span>WLJS backend · <BackendName/><EvaluatorLabel/></span>
       <SelectorLink/>
     </div>
   ]
@@ -17,7 +17,7 @@ Component[OptionsPattern[]] := With[{
 
 switchLink[address_String] := With[{SelectorURL = address},
   {
-    <a class="ml-2 underline" target="_blank" rel="noopener" href="{SelectorURL}" id="wljs-backend-selector">Change server backend</a>
+    <a class="ml-2 underline" target="_blank" rel="noopener" href="{SelectorURL}" id="wljs-backend-selector">Change WLJS backend</a>
     ,
     <script type="module">
       const link = document.getElementById('wljs-backend-selector');

@@ -59,20 +59,21 @@ test('select engines in the browser and keep a saved notebook across switches', 
       console.log('Testing backend ' + backend);
       const [host, evaluator = host] = backend.split('+');
       const picker = notebook;
+      await expect(picker.getByRole('heading', { name: 'Choose a WLJS backend' })).toBeVisible();
       await picker.locator('input[value="' + host + '"]').check({ timeout: 65000 });
       if (await picker.locator('details').getAttribute('open') === null) {
         await picker.getByText('Advanced settings').click();
       }
       if (host !== 'woxi') {
-        await picker.getByLabel('Cell evaluator').selectOption(host === evaluator ? 'host' : evaluator);
+        await picker.getByLabel('Default notebook evaluator').selectOption(host === evaluator ? 'host' : evaluator);
       }
       if (index > 0) {
         picker.once('dialog', dialog => dialog.dismiss());
-        await picker.getByRole('button', { name: 'Switch backend' }).click();
+        await picker.getByRole('button', { name: 'Switch WLJS backend' }).click();
         await expect(picker.getByRole('link', { name: 'Return to notebook' })).toBeVisible();
         picker.once('dialog', dialog => dialog.accept());
       }
-      await picker.getByRole('button', { name: /Start WLJS|Switch backend/ }).click();
+      await picker.getByRole('button', { name: /Start WLJS|Switch WLJS backend/ }).click();
       await picker.waitForURL(u => u.origin === (notebookOrigin || u.origin) && u.origin !== url && u.pathname !== '/', { timeout: 620000 });
       const input = picker.locator('.cin .cm-content').first();
       const output = picker.locator('.cout').first();
@@ -112,7 +113,7 @@ test('select engines in the browser and keep a saved notebook across switches', 
       await expect(output).toHaveText('72', { timeout: 30000 });
       await picker.keyboard.press('ControlOrMeta+s');
       await expect.poll(() => readFile(file, 'utf8'), { timeout: 15000 }).toContain('probe[4]');
-      const link = picker.getByRole('link', { name: 'Change server backend' });
+      const link = picker.getByRole('link', { name: 'Change WLJS backend' });
       await expect(link).toBeVisible();
       if (hostedURL) expect(new URL(await link.getAttribute('href')).origin).toBe(hostedURL);
       if (index + 1 < requested.length) {

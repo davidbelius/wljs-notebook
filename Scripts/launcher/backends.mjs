@@ -40,7 +40,7 @@ export async function findExecutable(id, override = '', env = process.env, hoste
 }
 
 export async function inspect(id, override = '', hosted = null) {
-  if (!Object.hasOwn(engines, id)) throw new Error('Unknown backend');
+  if (!Object.hasOwn(engines, id)) throw new Error('Unknown WLJS backend');
   const engine = engines[id];
   const env = { ...process.env };
   const javaHome = !hosted && await findJava();

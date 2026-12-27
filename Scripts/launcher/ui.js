@@ -43,7 +43,7 @@ function update() {
   get('evaluator').options[1].disabled = !available(inventory.woxi);
   const hybrid = chosen !== 'woxi' && get('evaluator').value === 'woxi';
   get('start').disabled = busy || discovering || !available(inventory[chosen]) || (hybrid && !available(inventory.woxi));
-  get('start').textContent = active?.url ? 'Switch backend' : 'Start WLJS';
+  get('start').textContent = active?.url ? 'Switch WLJS backend' : 'Start WLJS';
   get('refresh').disabled = busy || discovering;
   get('choices').disabled = busy;
   get('cancel').hidden = !busy || (hosted && pending !== active?.attempt);
@@ -97,8 +97,8 @@ async function refresh() {
       location.assign(active.destination);
       return;
     }
-    get('status').textContent = busy ? (({ starting: 'Starting WLJS…', switching: 'Switching backend…' })[active.phase] || 'Stopping startup…') :
-      active.error || (active.url ? 'Running with ' + labels[active.host] + (active.host === active.evaluator ? '' : ' and a Woxi evaluator') : '');
+    get('status').textContent = busy ? (({ starting: 'Starting WLJS…', switching: 'Switching WLJS backend…' })[active.phase] || 'Stopping startup…') :
+      active.error || (active.url ? 'WLJS backend · ' + labels[active.host] + (active.host === active.evaluator ? '' : ' · Default notebook evaluator · Woxi') : '');
     get('log').textContent = active.log || '';
     get('log').hidden = !active.log || (!busy && active.phase === 'running');
     update();
@@ -115,7 +115,7 @@ get('cancel').addEventListener('click', async () => {
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (busy || !active || get('start').disabled) return;
-  if (active?.url && !confirm('Switching restarts WLJS and clears live kernel definitions. Save all open notebooks before continuing. Continue only after saving.')) return;
+  if (active?.url && !confirm('Switching the WLJS backend restarts all notebook sessions and clears their definitions. Save all open notebooks first. Continue?')) return;
   const evaluator = chosen === 'woxi' || get('evaluator').value === 'host' ? chosen : 'woxi';
   prefs = { host: chosen, evaluator: chosen === 'woxi' ? 'host' : get('evaluator').value, ...(hosted ? {} : { paths: paths() }) };
   busy = true;

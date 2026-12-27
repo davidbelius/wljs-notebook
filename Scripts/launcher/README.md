@@ -1,12 +1,12 @@
-# WLJS browser backend selector
+# WLJS backend selector
 
 From the WLJS checkout, run `npm run launcher` and open the printed loopback URL. Select Wolfram Engine, Symja or Woxi and click **Start WLJS**. The selector checks installed executables and reports startup progress. Keep the launcher terminal open while using WLJS.
 
 Woxi requires a build with the `notebook-worker` command. See [Running WLJS with Woxi](../Woxi.md) for the integration branches and build command. Symja requires a WLJS-capable Symjascript installation and its Java runtime. Wolfram Engine needs an activated WolframScript installation. If the kernel version probe fails, the selector displays the WolframScript version and checks actual engine startup when you launch. The selector looks through PATH and offers an absolute executable path override for each engine. Use **Check availability** after changing overrides.
 
-Under **Advanced settings**, Wolfram and Symja servers can keep their native evaluation kernels or use a Woxi worker for ordinary cells. The Woxi server always uses a Woxi worker. Select **Remember my selection** to store successful launch preferences in this browser at the launcher URL.
+Under **Advanced settings**, **Default notebook evaluator** sets the initial evaluator for notebooks without a saved preference. With Wolfram or Symja as the WLJS backend, you can choose its native evaluator or Woxi. The Woxi server always uses a Woxi worker. Select **Remember my selection** to store successful launch preferences in this browser at the launcher URL.
 
-In an open notebook, **Change server backend** opens the selector in a new tab. Save any open notebooks in WLJS and wait for the save confirmation before switching. The selector asks for confirmation before restarting, and **Return to notebook** brings you back to the running server. A successful restart reopens the requesting notebook using its saved route and starts a fresh evaluation session. The restart applies to all notebooks served by that launcher.
+In an open notebook, **Change WLJS backend** opens the selector in a new tab. Save any open notebooks in WLJS and wait for the save confirmation before switching. The selector asks for confirmation before restarting, and **Return to notebook** brings you back to the running server. A successful restart reopens the requesting notebook using its saved route and starts a fresh evaluation session. The restart applies to all notebooks served by that launcher.
 
 The selector binds to 127.0.0.1 on port 20558 by default. Set `WLJS_LAUNCHER_PORT` for another port, `WLJS_LAUNCHER_FOLDER` for the notebook browser root, or `WLJS_LAUNCHER_DATA` for the application data directory. Each server engine has its own application data directory under that root. The launcher allocates separate ports for the notebook server. Startup can take several minutes on a fresh Woxi data directory.
 
@@ -21,7 +21,7 @@ uses fixed notebook ports 4000–4003. Caddy handles client authentication.
 Start idle and use the selector to choose an installed engine. The status
 endpoint accepts the selector Host without Origin for internal health
 checks. Mutations require the exact selector Origin and a JSON body.
-Backend changes require the session shown in the browser to be current.
+WLJS backend changes require the session shown in the browser to be current.
 
 For the Playwright selector test through a disposable authenticated Caddy
 site, set WLJS_SELECTOR_TEST_URL and WLJS_SELECTOR_TEST_NOTEBOOK_ORIGIN
@@ -38,7 +38,7 @@ state. The switch preserves cell edits and outputs. Saving or reopening the
 notebook does not serialize its running session. The application remembers the
 chosen engine by notebook path in its application data directory.
 
-The launcher chooses the WLJS server engine and the default evaluator. The
+The launcher chooses the WLJS backend and the default notebook evaluator. The
 server's startup session retains native integration when it uses Wolfram or
 Symja. Additional Wolfram and Symja sessions run ordinary language cells in
 separate persistent processes. These sessions return text and printed output.

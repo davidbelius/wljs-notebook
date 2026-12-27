@@ -158,7 +158,7 @@ async function start(host, evaluator, paths, returnPath) {
     if (replaced) await stop();
     if (id === attempt) state = {
       ...(!replaced && current && !current.exited && previous.url ? previous : { phase: 'failed' }),
-      error: hosted ? 'Backend startup failed. Check the service journal.' : error.message, log, attempt: id,
+      error: hosted ? 'WLJS backend startup failed. Check the service journal.' : error.message, log, attempt: id,
     };
   } finally {
     operation = false;
@@ -243,16 +243,16 @@ const server = createServer(async (request, response) => {
     }
     if (route === '/api/cancel' && operation) {
       if (hosted && (body.instance !== instance || body.attempt !== attempt)) {
-        return json(response, 409, { error: 'The backend request has changed.' });
+        return json(response, 409, { error: 'The WLJS backend request has changed.' });
       }
       ++attempt;
       state = { ...state, phase: 'stopping' };
       return json(response, 202, { attempt });
     }
     if (route !== '/api/start') return json(response, 404, { error: 'Unknown action' });
-    if (operation) return json(response, 409, { error: 'A backend change is already in progress' });
+    if (operation) return json(response, 409, { error: 'A WLJS backend change is already in progress' });
     if (hosted && (body.instance !== instance || body.attempt !== (state.attempt ?? 0))) {
-      return json(response, 409, { error: 'The backend has changed. Review the current session and try again.' });
+      return json(response, 409, { error: 'The WLJS backend has changed. Review the current session and try again.' });
     }
     const { host, evaluator } = body;
     launchArgs(host, evaluator, {}, '');
