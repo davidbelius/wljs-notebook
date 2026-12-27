@@ -29,7 +29,8 @@ endpointOKQ[url_String, timeout_: 2] :=
 
 $noWRServicesQ = !If[!endpointOKQ["https://pacletserver.wolfram.com"],
  Block[{$AllowInternet = False},
-  ExampleData[{"TestImage", "Lena"}] // ImageQ 
+  (* A missing offline data paclet can throw before ImageQ runs. *)
+  ImageQ[Catch[ExampleData[{"TestImage", "Lena"}], "DataPacletException"]]
  ] // Quiet
 ,
  True 

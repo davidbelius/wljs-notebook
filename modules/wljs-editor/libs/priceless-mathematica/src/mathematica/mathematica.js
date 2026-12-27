@@ -1,6 +1,7 @@
 import {
   autocompletion,
   completionKeymap,
+  closeCompletion,
   closeBrackets,
   closeBracketsKeymap,
   snippetCompletion
@@ -10,7 +11,8 @@ import {language} from "@codemirror/language"
 
 import { keymap, ViewPlugin } from "@codemirror/view";
 
-import {StateField} from "@codemirror/state";
+import { StateField } from "@codemirror/state";
+import { ESCAPE_MARKER, escapeSequence, escapeCommands, completeEscape } from "./escape";
 
 import { EditorSelection } from "@codemirror/state";
 
@@ -26,9 +28,33 @@ import {
 
 import { StreamLanguage, Language, ParseContext, LanguageState } from "@codemirror/language";
 
-// Keep the marker out of source text so legacy Windows code pages cannot corrupt it.
-const ESCAPE_MARKER = String.fromCodePoint(0x28ff);
 const ESCAPE_COMPLETION_PATTERN = new RegExp(`[${ESCAPE_MARKER}\\w]*`);
+
+// Full names also work before the kernel's abbreviation vocabulary has loaded.
+const greekNames = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega".split(" ");
+
+function completeGreek(vocabulary) {
+  return view => {
+    const sequence = escapeSequence(view.state);
+    if (!sequence) return false;
+    const { from, to, name } = sequence;
+    const label = ESCAPE_MARKER + name + ESCAPE_MARKER;
+    const existing = vocabulary.data.find(item => item.label === label && typeof item.apply === "string");
+    const normalized = name.toLowerCase();
+    const capital = normalized.startsWith("capital");
+    const greek = normalized.replace(/^capital/, "");
+    const namedCharacter = greekNames.includes(greek) ?
+      "\\[" + (capital ? "Capital" : "") + greek[0].toUpperCase() + greek.slice(1) + "]" : null;
+    const insert = existing?.apply || namedCharacter;
+    if (!insert) return false;
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
+      userEvent: "input.type"
+    });
+    return true;
+  };
+}
 
 function newESC() {
   return ({ state, dispatch }) => {
@@ -49,6 +75,31 @@ function newESC() {
     return true;
   };
 }
+
+// Capture Escape on this editor before the autocomplete keymap dismisses it.
+const escapeInput = ViewPlugin.fromClass(class {
+  constructor(view) {
+    this.view = view;
+    this.keydown = event => {
+      if (event.key !== "Escape" || event.ctrlKey || event.altKey || event.metaKey ||
+          event.isComposing || view.state.readOnly ||
+          event.target.closest(".cm-content") !== view.contentDOM) return;
+      let handled = completeEscape(view);
+      if (!handled && !escapeSequence(view.state)) {
+        closeCompletion(view);
+        handled = newESC()(view);
+      }
+      if (handled) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    view.contentDOM.addEventListener("keydown", this.keydown, true);
+  }
+  destroy() {
+    this.view.contentDOM.removeEventListener("keydown", this.keydown, true);
+  }
+});
 
 function Completions(context, defaultFunctions) {
   let word = context.matchBefore(ESCAPE_COMPLETION_PATTERN);
@@ -330,6 +381,8 @@ const stateTracker = ViewPlugin.fromClass(
 wolframLanguage.of = (vocabulary, trackedQ=true) => {
 
   return [
+    escapeCommands.of(completeGreek(vocabulary)),
+    escapeInput,
     StreamLanguage.define(mathematica),
     autocompletion({
       override: [
