@@ -18,13 +18,7 @@ storeConfiguration[c_Association] := With[{path = CoffeeLiqueur`Notebook`AppExte
     Echo["[Frontend/Settings] Storing to a file."];
     If[TrueQ[Internal`SymjaQ],
         (* Symja's Put omits quotes around association keys. *)
-        With[{stream = OpenWrite[path]},
-            If[Head[stream] === OutputStream,
-                WriteString[stream, ToString[c, InputForm], "\n"];
-                Close[stream],
-                $Failed
-            ]
-        ],
+        Export[path, ToString[c, InputForm], "Text"],
         Put[c, path]
     ]
 ];

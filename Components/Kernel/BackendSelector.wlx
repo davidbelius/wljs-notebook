@@ -4,8 +4,10 @@ Component[OptionsPattern[]] := With[{
   origin = Lookup[OptionValue["Env"], "launcherOrigin", ""],
   port = Lookup[OptionValue["Env"], "launcherPort", ""]
 },
-  With[{SelectorLink := Which[StringQ[origin] && StringStartsQ[origin, "https://"], switchLink[origin <> "/"],
-    StringQ[port] && StringMatchQ[port, DigitCharacter..], switchLink["http://127.0.0.1:" <> port <> "/"], True, ""]},
+  With[{SelectorLink := If[StringQ[origin] && StringStartsQ[origin, "https://"],
+    switchLink[StringJoin[origin, "/"]],
+    If[StringQ[port] && StringMatchQ[port, DigitCharacter..],
+      switchLink[StringJoin["http://127.0.0.1:", port, "/"]], ""]]},
     <div class="text-xs px-4 py-1" style="-webkit-app-region:none">
       <span>Backend <BackendName/><EvaluatorLabel/></span>
       <SelectorLink/>
@@ -13,7 +15,7 @@ Component[OptionsPattern[]] := With[{
   ]
 ];
 
-switchLink[SelectorURL_String] :=
+switchLink[address_String] := With[{SelectorURL = address},
   {
     <a class="ml-2 underline" target="_blank" rel="noopener" href="{SelectorURL}" id="wljs-backend-selector">Change backend</a>
     ,
@@ -23,7 +25,8 @@ switchLink[SelectorURL_String] :=
       target.searchParams.set('return', location.pathname + location.search + location.hash);
       link.href = target;
     </script>
-  } // ToStringRiffle;
+  } // ToStringRiffle
+];
 
 Options[Component] = {"Env" -> Association[]};
 
