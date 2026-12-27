@@ -11,3 +11,20 @@ In an open notebook, **Change backend** opens the selector in a new tab. Save an
 The selector binds to 127.0.0.1 on port 20558 by default. Set `WLJS_LAUNCHER_PORT` for another port, `WLJS_LAUNCHER_FOLDER` for the notebook browser root, or `WLJS_LAUNCHER_DATA` for the application data directory. Each server engine has its own application data directory under that root. The launcher allocates separate ports for the notebook server. Startup can take several minutes on a fresh Woxi data directory.
 
 Run `node --test tests/kernel/backend-launcher.mjs` for launcher lifecycle tests. Set `WLJS_SELECTOR_TEST_BACKENDS=woxi,wolfram,symja` and run `npx playwright test tests/integration/backend-selector.spec.js` for the browser test against the installed engines. An entry such as `wolfram+woxi` exercises a hybrid configuration.
+
+## Provisioned server
+
+The os_setup WLJS role sets `WLJS_LAUNCHER_HOSTED=1` and provides the
+selector and notebook HTTPS origins, engine executable paths, and Java
+environment. Hosted mode binds the selector to loopback port 20558 and
+uses fixed notebook ports 4000–4003. Caddy handles client authentication.
+Start idle and use the selector to choose an installed engine. The status
+endpoint accepts the selector Host without Origin for internal health
+checks. Mutations require the exact selector Origin and a JSON body.
+Backend changes require the session shown in the browser to be current.
+
+For the Playwright selector test through a disposable authenticated Caddy
+site, set WLJS_SELECTOR_TEST_URL and WLJS_SELECTOR_TEST_NOTEBOOK_ORIGIN
+to the two HTTPS origins. Set WLJS_SELECTOR_TEST_CERT and
+WLJS_SELECTOR_TEST_KEY to a disposable client certificate and key. Set
+TMPDIR to a writable path shared with the test service.
