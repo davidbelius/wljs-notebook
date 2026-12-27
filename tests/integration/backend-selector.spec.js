@@ -16,15 +16,16 @@ const backends = { woxi: /Woxi.*391/i, wolfram: /for Linux.*391/i, symja: /Symja
 const requested = process.env.WLJS_SELECTOR_TEST_BACKENDS?.split(',') || [];
 const hostedURL = process.env.WLJS_SELECTOR_TEST_URL;
 const notebookOrigin = process.env.WLJS_SELECTOR_TEST_NOTEBOOK_ORIGIN;
-if (hostedURL) test.use({
-  ignoreHTTPSErrors: true,
-  clientCertificates: [hostedURL, notebookOrigin].map(origin => ({
-    origin, certPath: process.env.WLJS_SELECTOR_TEST_CERT, keyPath: process.env.WLJS_SELECTOR_TEST_KEY,
-  })),
-});
 test.skip(!requested.length, 'Set WLJS_SELECTOR_TEST_BACKENDS to a comma-separated list');
 
-test('select engines in the browser and keep a saved notebook across switches', async ({ page }) => {
+test('select engines in the browser and keep a saved notebook across switches', async ({ page, browser }) => {
+  const context = hostedURL ? await browser.newContext({
+    ignoreHTTPSErrors: true,
+    clientCertificates: [hostedURL, notebookOrigin].map(origin => ({
+      origin, certPath: process.env.WLJS_SELECTOR_TEST_CERT, keyPath: process.env.WLJS_SELECTOR_TEST_KEY,
+    })),
+  }) : null;
+  if (context) page = await context.newPage();
   test.setTimeout(1_800_000);
   const folder = await mkdtemp(join(tmpdir(), 'wljs-selector-'));
   const file = join(folder, hostedURL ? 'Ränta + 50%.wln' : 'notebook.wln');
@@ -102,6 +103,7 @@ test('select engines in the browser and keep a saved notebook across switches', 
   } finally {
     launcher?.kill('SIGTERM');
     await closed;
+    await context?.close();
     await rm(folder, { recursive: true, force: true });
   }
 });
