@@ -3,7 +3,8 @@ import { createServer as tcpServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -103,8 +104,22 @@ async function start(host, evaluator, paths, returnPath) {
     const args = launchArgs(host, evaluator, { host: loopback, ...options, folder, AppData: appData,
       launcherPort: server.address().port, ...evaluatorOptions, ...(hosted ? { wsprefix: 'ws', ws2prefix: 'ws2',
         launcherOrigin: hosted.selector.origin } : {}) }, worker.executable);
-    const child = spawn(selected.executable, args, { cwd: root, env: selected.env,
-      stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    // A server restart can stop workers before their normal unlink handlers run.
+    const mailboxes = mkdtempSync(resolve(tmpdir(), 'wljs-workers-'));
+    const cleanup = () => {
+      try { rmSync(mailboxes, { recursive: true, force: true }); }
+      catch (error) { console.warn('Cannot remove evaluator mailboxes', error); }
+    };
+    let child;
+    try {
+      child = spawn(selected.executable, args, { cwd: root,
+        env: { ...selected.env, WLJS_EVALUATOR_TEMP: mailboxes },
+        stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
+    child.once('close', cleanup);
     const run = { child, log: '', ready: false };
     current = run;
     const marker = '<<<IPC>>>["runningAt",["' + loopback + '",' + options.http + ']]';

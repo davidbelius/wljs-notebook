@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -24,6 +24,7 @@ const {createServer} = require('node:http');
 if (process.argv.includes('-code') || process.argv.includes('--version') || process.argv.includes('--help')) {
   console.log('Mock backend 1');
 } else {
+  require('node:fs').writeFileSync(process.env.WLJS_EVALUATOR_TEMP + '/mock', 'private');
   const port = Number(process.argv[process.argv.indexOf('http')+1]);
   createServer((req,res) => res.end('ready')).listen(port,'127.0.0.1',() =>
     console.log('<<<IPC>>>' + JSON.stringify(['runningAt',['127.0.0.1',port]])));
@@ -32,7 +33,7 @@ if (process.argv.includes('-code') || process.argv.includes('--version') || proc
   await writeFile(binary, code, { mode: 0o755 });
   await writeFile(broken, code.replace('const port', "console.log('mock startup failure'); process.exit(3); const port"), { mode: 0o755 });
   const launcher = spawn(process.execPath, ['Scripts/launcher/server.mjs'], { env: { ...process.env,
-    WLJS_LAUNCHER_PORT: '0', WLJS_LAUNCHER_FOLDER: dir, WLJS_LAUNCHER_DATA: dir, WLJS_WOLFRAM_EXECUTABLE: binary,
+    TMPDIR: dir, WLJS_LAUNCHER_PORT: '0', WLJS_LAUNCHER_FOLDER: dir, WLJS_LAUNCHER_DATA: dir, WLJS_WOLFRAM_EXECUTABLE: binary,
     WLJS_WOXI_EXECUTABLE: binary, WLJS_SYMJA_EXECUTABLE: broken } });
   const closed = once(launcher, 'close');
   try {
@@ -59,12 +60,14 @@ if (process.argv.includes('-code') || process.argv.includes('--version') || proc
       assert.equal((await post('start', { host: engine, evaluator: engine, returnPath: '/notebook.wln' })).status, 202);
       const state = await waitFor('running', n);
       assert.equal(state.evaluator, engine);
+      assert.equal((await readdir(dir)).filter(name => name.startsWith('wljs-workers-')).length, 1);
       assert.equal(state.destination, state.url + '/notebook.wln');
       if (n === 1) previous = state.url;
     }
     await assert.rejects(fetch(previous));
     await post('start', { host: 'symja', evaluator: 'symja' });
     assert.match((await waitFor('failed', 3)).log, /mock startup failure/);
+    assert.equal((await readdir(dir)).some(name => name.startsWith('wljs-workers-')), false);
   } finally {
     launcher.kill('SIGTERM');
     await closed;

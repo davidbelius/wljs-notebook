@@ -87,7 +87,8 @@ poll[k_, generation_, deadline_] := Module[{file, reply, t, expected},
 ];
 
 ScriptKernel /: kernel`Start[k_ScriptKernel] := Module[{directory, generation = CreateUUID[], process},
-  directory = Quiet[CreateDirectory[FileNameJoin[{$TemporaryDirectory, "wljs-evaluator-" <> generation}]]];
+  directory = Quiet[CreateDirectory[FileNameJoin[{
+    Replace[Environment["WLJS_EVALUATOR_TEMP"], Except[_String] -> $TemporaryDirectory], "wljs-evaluator-" <> generation}]]];
   If[!StringQ[directory], stop[k, "Cannot create an evaluator mailbox.", "Failed"]; Return[]];
   k["Mailbox"] = directory;
   If[$OperatingSystem =!= "Windows" && Quiet[RunProcess[{"chmod", "700", directory}, "ExitCode"]] =!= 0,
