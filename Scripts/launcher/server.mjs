@@ -190,7 +190,12 @@ function destination(origin, path = '/') {
   return target.href;
 }
 
-const assets = { '/': ['index.html', 'text/html'], '/ui.js': ['ui.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
+const assets = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/ui.js': ['ui.js', 'text/javascript; charset=utf-8'],
+  '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/favicon.png': ['../../Assets/favicon.png', 'image/png'],
+};
 const server = createServer(async (request, response) => {
   const origin = hosted?.selector.origin || 'http://' + loopback + ':' + server.address().port;
   const authority = new URL(origin).host;
@@ -200,9 +205,9 @@ const server = createServer(async (request, response) => {
     const route = requestURL.pathname;
     if (request.method === 'GET' && Object.hasOwn(assets, route)) {
       const [file, type] = assets[route];
-      let content = await readFile(new URL(file, import.meta.url), 'utf8');
-      if (hosted && route === '/') content = content.replace('<body>', '<body data-hosted="true">');
-      response.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store',
+      let content = await readFile(new URL(file, import.meta.url));
+      if (hosted && route === '/') content = content.toString('utf8').replace('<body>', '<body data-hosted="true">');
+      response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store',
         'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'" });
       return response.end(content);
     }

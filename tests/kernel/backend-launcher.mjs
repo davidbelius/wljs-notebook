@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -39,6 +39,11 @@ if (process.argv.includes('-code') || process.argv.includes('--version') || proc
   try {
     const [line] = await once(launcher.stdout, 'data');
     const url = String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    const html = await fetch(url).then(response => response.text());
+    assert.match(html, /<link rel="icon" type="image\/png" href="\/favicon.png"/);
+    const icon = await fetch(url + '/favicon.png');
+    assert.equal(icon.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await icon.arrayBuffer()), await readFile('Electron/build/icon.png'));
     const post = (route, body, origin = url) => fetch(url + '/api/' + route, {
       method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });

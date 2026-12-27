@@ -56,6 +56,7 @@ Component[Children__, OptionsPattern[]] := With[{
         <head>
                 <MathShortcutSettings/>
                 <title><Title/></title>
+                <link rel="icon" type="image/png" href="/favicon.png"/>
                 <style>
                     :root{--system-accent-color: <AccentColor/>; --system-accent-color-25:  <AccentColor25/>;  accent-color: <AccentColor/>; --editor-selected-tint:     <EditorTintColor/>;} <DarkStyles/> <TransparentWindowEffect/>
                 </style>
