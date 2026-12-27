@@ -90,7 +90,7 @@ test('select engines in the browser and keep a saved notebook across switches', 
       await evaluate('{$Version, 17*23}');
       await expect(output).toHaveText(backends[evaluator], { timeout: 150000 });
       const labels = { wolfram: 'Wolfram Engine', symja: 'Symja', woxi: 'Woxi' };
-      await expect(picker.getByTitle('Notebook evaluator')).toHaveText(labels[evaluator], { timeout: 15000 });
+      await expect(picker.locator('.wljs-notebook-picker [role=status]')).toHaveText(labels[evaluator], { timeout: 15000 });
       await evaluate('probe[t_] := t^3 + 2 t; probe[7]');
       await expect(output).toHaveText('357', { timeout: 30000 });
       if (hostedURL && !graphicsChecked.has(evaluator)) {
