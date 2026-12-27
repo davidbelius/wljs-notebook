@@ -13,11 +13,11 @@ export const engines = {
   woxi: { label: 'Woxi', command: 'woxi', option: 'run', probe: ['--version'] },
 };
 
-export async function inspect(id, override = '') {
+export async function inspect(id, override = '', hosted = null) {
   if (!Object.hasOwn(engines, id)) throw new Error('Unknown backend');
   const engine = engines[id];
   const env = { ...process.env };
-  if (id === 'symja' && !env.JAVA_HOME) {
+  if (!hosted && id === 'symja' && !env.JAVA_HOME) {
     const javaHome = resolve(cache, 'jdk');
     if (await access(resolve(javaHome, 'bin/java'), constants.X_OK).then(() => true, () => false)) env.JAVA_HOME = javaHome;
   }
@@ -28,7 +28,7 @@ export async function inspect(id, override = '') {
       woxi: resolve('..', 'Woxi', 'target/debug/woxi'),
     };
     const configured = override || process.env['WLJS_' + id.toUpperCase() + '_EXECUTABLE'];
-    const candidates = configured ? [configured] :
+    const candidates = hosted ? [hosted.paths[id]].filter(Boolean) : configured ? [configured] :
       [...(env.PATH || '').split(delimiter).filter(Boolean).map(dir => resolve(dir, engine.command)), fallback[id]].filter(Boolean);
     let executable;
     for (const path of candidates) {
@@ -43,7 +43,8 @@ export async function inspect(id, override = '') {
     if (id === 'wolfram') {
       try {
         ({ stdout } = await execute(executable, engine.probe, { ...options, timeout: 10000 }));
-      } catch {
+      } catch (error) {
+        if (hosted) throw error;
         // WolframScript can find the engine but time out during kernel startup.
         // Show the launcher version and let startup report any engine error.
         ({ stdout } = await execute(executable, ['-version'], options));

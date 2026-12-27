@@ -8,6 +8,10 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { engines, inspect, launchArgs } from './backends.mjs';
 
+import { hostedConfig } from './config.mjs';
+
+const hosted = hostedConfig(process.env);
+const fixedPorts = { http: 4000, ws: 4001, ws2: 4002, jtp: 4003 };
 const loopback = '127.0.0.1';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 process.chdir(root);
@@ -23,8 +27,8 @@ async function ports() {
   const names = ['http', 'ws', 'jtp', 'ws2'];
   const sockets = names.map(() => tcpServer());
   try {
-    await Promise.all(sockets.map(socket => new Promise((ready, fail) =>
-      socket.once('error', fail).listen(0, loopback, ready))));
+    await Promise.all(sockets.map((socket, index) => new Promise((ready, fail) =>
+      socket.once('error', fail).listen(hosted ? fixedPorts[names[index]] : 0, loopback, ready))));
     return Object.fromEntries(names.map((name, i) => [name, sockets[i].address().port]));
   } finally {
     await Promise.all(sockets.map(socket => new Promise(done => socket.close(done))));
@@ -57,20 +61,23 @@ async function start(host, evaluator, paths, returnPath) {
   operation = true;
   state = { ...state, phase: 'starting', error: undefined, attempt: id };
   try {
-    const selected = await inspect(host, paths[host]);
-    const worker = evaluator === 'woxi' && host !== 'woxi' ? await inspect('woxi', paths.woxi) : selected;
+    const selected = await inspect(host, paths[host], hosted);
+    const worker = evaluator === 'woxi' && host !== 'woxi' ? await inspect('woxi', paths.woxi, hosted) : selected;
     if (id !== attempt) return;
     if (selected.error || worker.error) throw new Error(selected.error || worker.error);
     const appData = resolve(data, host);
     await mkdir(appData, { recursive: true });
-    const options = await ports();
     if (id !== attempt) return;
     replaced = true;
     await stop();
     if (id !== attempt) return;
-    const url = 'http://' + loopback + ':' + options.http;
+    const options = await ports();
+    if (id !== attempt) return;
+    const internal = 'http://' + loopback + ':' + options.http;
+    const url = hosted?.notebook.origin || internal;
     const args = launchArgs(host, evaluator, { host: loopback, ...options, folder, AppData: appData,
-      launcherPort: server.address().port }, worker.executable);
+      launcherPort: server.address().port, ...(hosted ? { wsprefix: 'ws', ws2prefix: 'ws2',
+        launcherOrigin: hosted.selector.origin } : {}) }, worker.executable);
     const child = spawn(selected.executable, args, { cwd: root, env: selected.env,
       stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
     const run = { child, log: '', ready: false };
@@ -92,7 +99,7 @@ async function start(host, evaluator, paths, returnPath) {
     }));
     const deadline = Date.now() + timeout;
     while (!run.exited && Date.now() < deadline && id === attempt) {
-      if (run.ready && await fetch(url, { signal: AbortSignal.timeout(1500) }).then(r => {
+      if (run.ready && await fetch(internal, { signal: AbortSignal.timeout(1500) }).then(r => {
         void r.body?.cancel();
         return r.ok;
       }, () => false)) {
@@ -155,7 +162,7 @@ const server = createServer(async (request, response) => {
     }
     if (route === '/api/discover') {
       const results = await Promise.all(Object.keys(engines).map(async id => {
-        const { env, ...details } = await inspect(id, paths[id]);
+        const { env, ...details } = await inspect(id, paths[id], hosted);
         return [id, { label: engines[id].label, ...details }];
       }));
       return json(response, 200, Object.fromEntries(results));
