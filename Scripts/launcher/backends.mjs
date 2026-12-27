@@ -13,31 +13,40 @@ export const engines = {
   woxi: { label: 'Woxi', command: 'woxi', option: 'run', probe: ['--version'] },
 };
 
+export async function findJava() {
+  const javaHome = resolve(cache, 'jdk');
+  return await access(resolve(javaHome, 'bin/java'), constants.X_OK).then(() => javaHome, () => undefined);
+}
+
+export async function findExecutable(id, override = '', env = process.env, hosted = null) {
+  const engine = engines[id];
+  if (override && !isAbsolute(override)) throw new Error('Enter an absolute executable path.');
+  const fallback = {
+    symja: resolve(cache, 'symjascript/matheclipse-console/target/appassembler/bin/symjascript'),
+    woxi: resolve('..', 'Woxi', 'target/debug/woxi'),
+  };
+  const configured = override || process.env['WLJS_' + id.toUpperCase() + '_EXECUTABLE'];
+  const candidates = hosted ? [hosted.paths[id]].filter(Boolean) : configured ? [configured] :
+    [...(env.PATH || '').split(delimiter).filter(Boolean).map(dir => resolve(dir, engine.command)), fallback[id]].filter(Boolean);
+  let executable;
+  for (const path of candidates) {
+    if (await access(path, constants.X_OK).then(() => true, () => false)) {
+      executable = await realpath(path);
+      break;
+    }
+  }
+  if (!executable) throw new Error('Executable unavailable');
+  return executable;
+}
+
 export async function inspect(id, override = '', hosted = null) {
   if (!Object.hasOwn(engines, id)) throw new Error('Unknown backend');
   const engine = engines[id];
   const env = { ...process.env };
-  if (!hosted && id === 'symja' && !env.JAVA_HOME) {
-    const javaHome = resolve(cache, 'jdk');
-    if (await access(resolve(javaHome, 'bin/java'), constants.X_OK).then(() => true, () => false)) env.JAVA_HOME = javaHome;
-  }
+  const javaHome = !hosted && await findJava();
+  if (javaHome) env.JAVA_HOME ||= javaHome;
   try {
-    if (override && !isAbsolute(override)) throw new Error('Enter an absolute executable path.');
-    const fallback = {
-      symja: resolve(cache, 'symjascript/matheclipse-console/target/appassembler/bin/symjascript'),
-      woxi: resolve('..', 'Woxi', 'target/debug/woxi'),
-    };
-    const configured = override || process.env['WLJS_' + id.toUpperCase() + '_EXECUTABLE'];
-    const candidates = hosted ? [hosted.paths[id]].filter(Boolean) : configured ? [configured] :
-      [...(env.PATH || '').split(delimiter).filter(Boolean).map(dir => resolve(dir, engine.command)), fallback[id]].filter(Boolean);
-    let executable;
-    for (const path of candidates) {
-      if (await access(path, constants.X_OK).then(() => true, () => false)) {
-        executable = await realpath(path);
-        break;
-      }
-    }
-    if (!executable) throw new Error('Executable unavailable');
+    const executable = await findExecutable(id, override, env, hosted);
     const options = { env, timeout: 45000, killSignal: 'SIGKILL', maxBuffer: 65536 };
     let stdout;
     if (id === 'wolfram') {

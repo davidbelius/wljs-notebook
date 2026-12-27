@@ -33,6 +33,8 @@ check[Check[
 check[CoffeeLiqueur`Notebook`Woxi`RegisterEvaluator[executable], "registration"];
 EventHandler[EventClone[worker], {"Connected" -> Function[Null, utils`initializeKernel[<||>][worker]]}];
 kernel`Start[worker];
+startupDeadline = SessionTime[] + 15;
+While[!TrueQ[worker["ContainerReadyQ"]] && SessionTime[] < startupDeadline, MicrotasksRun[]; Pause[0.01]];
 check[worker["ContainerReadyQ"], "kernel startup"];
 
 book = nb`LoadFromFile[FileNameJoin[{Directory[], "tests", "integration", "notebook.wln"}]];

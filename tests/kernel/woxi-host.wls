@@ -27,6 +27,10 @@ auto`autostart[worker, Hold[available], utils`initializeKernel[<||>], utils`dein
 check[available === {worker}, "available kernels"];
 ready[] := worker["State"] === "Initialized" && TrueQ[worker["ReadyQ"]] &&
     TrueQ[worker["ContainerReadyQ"]] && worker["Container"]["Kernel"] === worker;
+awaitReady[] := Module[{deadline = SessionTime[] + 15},
+    While[!TrueQ[ready[]] && SessionTime[] < deadline, MicrotasksRun[]; Pause[0.01]]
+];
+awaitReady[];
 check[ready[], "transaction container"];
 check[linked === False, "linked extensions must stay inactive"];
 checkMarkup[code_, kind_, text_] := Module[{t, result, finished = False},
@@ -41,6 +45,7 @@ checkMarkup[code_, kind_, text_] := Module[{t, result, finished = False},
 checkMarkup[".md\n# Example", "markdown", "# Example"];
 checkMarkup[".latex\na+b", "latex", "a+b"];
 kernel`Restart[worker];
+awaitReady[];
 check[ready[] && available === {worker}, "restart"];
 kernel`Unlink[worker];
 check[worker["State"] === "Stopped" && TrueQ[worker["Dead"]] && available === {}, "close"];

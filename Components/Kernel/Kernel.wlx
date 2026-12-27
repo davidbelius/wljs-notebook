@@ -60,16 +60,10 @@ Component[OptionsPattern[]] := With[{controls = OptionValue["Controls"], deinitK
       ];
 
       With[{onlineNotebook = EventFire[controls, "NotebookQ", True] /. {{___, n_nb`NotebookObj, ___} :> n}},
-        If[MatchQ[onlineNotebook, _nb`NotebookObj],
-          If[onlineNotebook["Evaluator"]["Kernel"]["State"] === "Initialized",
-            onlineNotebook["Evaluator"]["Kernel"] // GenericKernel`Restart;
-          ,
-            EventFire[m, "Info", "No active notebooks with kernels. Restarting the first Kernel..."];
-            First[ReleaseHold[KernelList]] // GenericKernel`Restart;
-          ]
-        ,
-          EventFire[m, "Info", "No active notebooks with kernels. Restarting the first Kernel..."];
-          First[ReleaseHold[KernelList]] // GenericKernel`Restart;
+        If[MatchQ[onlineNotebook, _nb`NotebookObj] &&
+           MemberQ[ReleaseHold[KernelList], onlineNotebook["Evaluator"]["Kernel"]],
+          EventFire[controls, "RestartKernel", True],
+          EventFire[m, "Info", "Choose an evaluator in the notebook first."]
         ]
       ]
     ],

@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { engines, inspect, launchArgs } from './backends.mjs';
+import { engines, findExecutable, inspect, launchArgs } from './backends.mjs';
 
 import { ready } from './readiness.mjs';
 import { hostedConfig } from './config.mjs';
@@ -77,10 +77,19 @@ async function start(host, evaluator, paths, returnPath) {
   operation = true;
   state = { ...state, phase: previous.url ? 'switching' : 'starting', error: undefined, attempt: id };
   try {
-    const selected = await inspect(host, paths[host], hosted);
-    const worker = evaluator === 'woxi' && host !== 'woxi' ? await inspect('woxi', paths.woxi, hosted) : selected;
+    if (hosted) await discoverHosted();
+    const probe = backend => hosted ? inventory.get(backend) : inspect(backend, paths[backend]);
+    const selected = await probe(host);
+    const worker = evaluator === host ? selected : await probe(evaluator);
     if (id !== attempt) return;
     if (selected.error || worker.error) throw new Error(selected.error || worker.error);
+    const installed = await Promise.all(Object.keys(engines).map(async backend => {
+      if (backend === 'woxi' && evaluator === 'woxi') return;
+      const executable = hosted ? inventory.get(backend)?.executable :
+        await findExecutable(backend, paths[backend]).catch(() => undefined);
+      return executable ? [backend + 'Executable', executable] : undefined;
+    }));
+    const evaluatorOptions = Object.fromEntries(installed.filter(Boolean));
     const appData = resolve(data, host);
     await mkdir(appData, { recursive: true });
     if (id !== attempt) return;
@@ -92,7 +101,7 @@ async function start(host, evaluator, paths, returnPath) {
     const internal = 'http://' + loopback + ':' + options.http;
     const url = hosted?.notebook.origin || internal;
     const args = launchArgs(host, evaluator, { host: loopback, ...options, folder, AppData: appData,
-      launcherPort: server.address().port, ...(hosted ? { wsprefix: 'ws', ws2prefix: 'ws2',
+      launcherPort: server.address().port, ...evaluatorOptions, ...(hosted ? { wsprefix: 'ws', ws2prefix: 'ws2',
         launcherOrigin: hosted.selector.origin } : {}) }, worker.executable);
     const child = spawn(selected.executable, args, { cwd: root, env: selected.env,
       stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
@@ -116,7 +125,7 @@ async function start(host, evaluator, paths, returnPath) {
       run.exited = true;
       done();
     }));
-    const websocketPorts = hosted ? (host === 'woxi' ? [options.ws] : [options.ws, options.ws2]) : [];
+    const websocketPorts = hosted ? (evaluator === 'woxi' ? [options.ws] : [options.ws, options.ws2]) : [];
     const deadline = Date.now() + timeout;
     while (!run.exited && Date.now() < deadline && id === attempt) {
       if (run.ready && await ready(internal, websocketPorts) && id === attempt && !run.exited) {

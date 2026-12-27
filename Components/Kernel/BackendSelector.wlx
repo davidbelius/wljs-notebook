@@ -1,6 +1,6 @@
 Component[OptionsPattern[]] := With[{
   BackendName = If[TrueQ[Internal`WoxiQ], "Woxi", If[TrueQ[Internal`SymjaQ], "Symja", "Wolfram Engine"]],
-  EvaluatorLabel = If[Lookup[OptionValue["Env"], "backend", ""] === "woxi" && !TrueQ[Internal`WoxiQ], " · Woxi evaluator", ""],
+  EvaluatorLabel = If[Lookup[OptionValue["Env"], "backend", ""] === "woxi" && !TrueQ[Internal`WoxiQ], " · Default evaluator Woxi", ""],
   origin = Lookup[OptionValue["Env"], "launcherOrigin", ""],
   port = Lookup[OptionValue["Env"], "launcherPort", ""]
 },
@@ -17,7 +17,7 @@ Component[OptionsPattern[]] := With[{
 
 switchLink[address_String] := With[{SelectorURL = address},
   {
-    <a class="ml-2 underline" target="_blank" rel="noopener" href="{SelectorURL}" id="wljs-backend-selector">Change backend</a>
+    <a class="ml-2 underline" target="_blank" rel="noopener" href="{SelectorURL}" id="wljs-backend-selector">Change server backend</a>
     ,
     <script type="module">
       const link = document.getElementById('wljs-backend-selector');

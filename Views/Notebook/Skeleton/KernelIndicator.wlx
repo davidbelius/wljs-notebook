@@ -1,29 +1,21 @@
 Component[OptionsPattern[]] := With[{
-  notebook     = OptionValue["Notebook"],
-  Controller   = CreateUUID[]
+  book = OptionValue["Notebook"], controls = OptionValue["Controls"], PickerId = CreateUUID[]
 },
-
-
-<div>
-    <div id="{Controller}"></div>
-    <WebUIJSBind Event={Controller}>
-      const button = document.getElementById('<Controller/>');
-      this.on('Error', (data) => {
-        button.style.background = "red";
+  <div class="flex justify-end px-4 py-1 text-xs" style="-webkit-app-region:none;app-region:no-drag">
+    <button type="button" class="underline" id="{PickerId}" title="Notebook evaluator" aria-haspopup="dialog">
+      Choose evaluator
+    </button>
+    <WebUIEventListener Type={"click"} Id={PickerId} Pattern={"ChangeKernel"} Event={controls}/>
+    <WebUIJSBind Event={book["Hash"]}>
+      const picker = document.getElementById('<PickerId/>');
+      this.on('EvaluatorStatus', async raw => {
+        const data = await interpretate(raw, {hold:true});
+        if (picker) picker.textContent = await interpretate(data.Label, {});
       });
-
-      this.on('Good', (data) => {
-        button.style.background = "Green";
-      });        
-
-      this.on('Loading', (data) => {
-        button.style.background = "Yellow";
-      });      
     </WebUIJSBind>
-</div>
+  </div>
 ];
 
-Options[Component] = {"Controller"->""}
-
+Options[Component] = {"Notebook" -> Null, "Controls" -> ""};
 
 Component

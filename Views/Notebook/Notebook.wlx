@@ -10,6 +10,7 @@ TopBar          = ImportComponent["Skeleton/TopBar.wlx"];
 {CellDropdown, DropdownScript} = ImportComponent["Skeleton/Dropdown.wlx"];
 
 KernelIndicator = ImportComponent["Skeleton/KernelIndicator.wlx"];
+EvaluatorPickerModal = ImportComponent["../../Components/Modals/Components/SelectBoxModal.wlx"];
 
 ElectronBinds  = ImportComponent["Skeleton/ElectronBinds.wlx"];
 
@@ -201,14 +202,14 @@ checkWSLink[notebook_, client_, event_String, log_String, p_:Null] := With[{
 
 
                 (*/* subscribe to event when Kernel dies */*)
-                With[{cloned = EventClone[notebook["Evaluator"]["Kernel"]]},
+                With[{cloned = EventClone[notebook["Evaluator"]["Kernel"]], connectedKernel = notebook["Evaluator"]["Kernel"]},
                     EventHandler[cloned, {
                         "Exit" -> Function[Null,
                             EventRemove[cloned];
                             EventRemove[notebookEvent];
                             EventFire[log, "WebSocket:Kernel:Lost", notebook];
                             Echo["[Views/Notebook] Kernel connection was lost; removing its handlers."];
-                            notebook["WebSocketQ"] = False;
+                            If[notebook["Evaluator"]["Kernel"] === connectedKernel, notebook["WebSocketQ"] = False];
                         ]
                     }];
 
@@ -267,62 +268,106 @@ checkWSLink[notebook_, client_, event_String, log_String, p_:Null] := With[{
     promise
 ];
 
-requestKernel[notebook_, kernels_, modals_, logs_, client_, Success_] := With[{},
-    Print["requesting modal...."];
-    With[{promise = Promise[]},
-        Then[promise, Function[result, 
-          Echo[StringJoin["[Views/Notebook] Selected kernel: ", ToString[result]]];
-          Switch[result,
-            _Integer, 
-             With[{k = ReleaseHold[kernels][[result]]},
-                
-                If[TrueQ[k["ContainerReadyQ"]],
-                    notebook["Evaluator"] = k["Container"];
-                    EventFire[notebook, "AquairedKernel", True];
-                    Success[Null];
-                ,
-                    If[k["State"] === "Initialized" && !TrueQ[k["Dead"]],
-                        With[{spinner = Notifications`Spinner["Topic"->getTopic[], "Body"->"Please, wait"], timer = Unique[]},
-                            EventFire[logs, spinner, True];
-                            timer = SetInterval[With[{},
-                                If[TrueQ[k["ContainerReadyQ"]] && k["State"] === "Initialized" && !TrueQ[k["Dead"]],
-                                    TaskRemove[timer]; ClearAll[timer];
-                                    Delete[spinner];
-                                    
-                                    notebook["Evaluator"] = k["Container"];
-                                    EventFire[notebook, "AquairedKernel", True];
-                                    Success[Null];
-                                ];
-                                If[k["State"] =!= "Initialized" || TrueQ[k["Dead"]],
-                                    TaskRemove[timer]; ClearAll[timer];
-                                    Delete[spinner];
-                                ];
-                            ], 100];
-                        ];
-                    ,
-                        WebUISubmit[Alert["Initialization is not complete. Please try again a bit later"], client];
-                    ]
-                    
-                ];
-             ];
-            ,
-            
-            _,
-                Print["Cancelled"]; 
-        ] ] ];
+busyNotebookQ[book_] := AnyTrue[book["Cells"], #["State"] =!= "Idle" &];
 
-        If[Length[ReleaseHold[kernels]] == 1,
-            Echo["[Views/Notebook] Automatically selected the only available kernel."];
-            EventFire[promise, "Resolve", 1];    
-        ,
-            Print["fire!"];
-            EventFire[modals, "SelectBox", <|
-                "Promise"->promise, "message"->"Choose an evaluation kernel", 
-                "title"->"Kernel list", "list"->Map[Function[k, k["Name"]], ReleaseHold[kernels]]
-            |>];        
-        ];
-    ];
+sessionLabel[book_] := With[{k = book["Evaluator"]["Kernel"]},
+    If[!StringQ[k["Name"]], "Choose evaluator",
+        StringJoin[k["Name"], Switch[k["State"], "Initialized", If[busyNotebookQ[book], " · Busy", ""],
+            "Failed", " · Failed", "Stopped", " · Stopped", _, " · Connecting"]]]
 ];
+
+notifyEvaluator[book_, client_] :=
+    EventFire[book, "EvaluatorStatus", <|"Client" -> client, "Label" -> sessionLabel[book]|>];
+
+watchEvaluator[book_, k_] := Module[{listener},
+    If[MatchQ[book["EvaluatorListener"], _CoffeeLiqueur`Misc`Events`EventObject], EventRemove[book["EvaluatorListener"]]];
+    listener = EventClone[k];
+    book["EvaluatorListener"] = listener;
+    EventHandler[listener, {
+        "State" -> Function[Null,
+            If[TrueQ[book["Opened"]] && book["Evaluator"]["Kernel"] === k, notifyEvaluator[book, book["Socket"]]]
+        ],
+        "Exit" -> Function[Null,
+            If[TrueQ[book["Opened"]] && book["Evaluator"]["Kernel"] === k, notifyEvaluator[book, book["Socket"]]];
+            EventRemove[listener]
+        ]
+    }];
+];
+
+requestKernel[notebook_, kernels_, modals_, logs_, client_, Success_] := Module[{k},
+    If[TrueQ[notebook["EvaluatorSwitching"]],
+        WebUISubmit[Alert["The evaluator is still connecting."], client]; Return[]
+    ];
+    notebook["EvaluatorSwitching"] = True;
+    k = notebook["Evaluator"]["Kernel"];
+    If[!StringQ[k["Hash"]],
+        k = CoffeeLiqueur`Notebook`EvaluatorSessions`DefaultSession[notebook, None]
+    ];
+    EventFire[notebook, "EvaluatorStatus", <|"Client" -> client, "Label" -> "Connecting evaluator…"|>];
+    CoffeeLiqueur`Notebook`EvaluatorSessions`WaitForSession[k, Function[ready,
+        notebook["EvaluatorSwitching"] = False;
+        If[notebook["Socket"] =!= client || !TrueQ[notebook["Opened"]], Return[]];
+        notebook["Evaluator"] = ready["Container"];
+        watchEvaluator[notebook, ready];
+        EventFire[notebook, "AquairedKernel", True];
+        notifyEvaluator[notebook, client];
+        Success[Null]
+    ], Function[reason,
+        notebook["EvaluatorSwitching"] = False;
+        If[notebook["Socket"] === client && TrueQ[notebook["Opened"]],
+            notifyEvaluator[notebook, client];
+            WebUISubmit[Alert[StringJoin[reason, " Use the evaluator picker to choose an available engine."]], client]
+        ]
+    ]]
+];
+
+switchEvaluator[book_, target_, client_, event_, log_] := Module[{previous = book["Evaluator"], token = CreateUUID[]},
+    If[TrueQ[book["EvaluatorSwitching"]] || busyNotebookQ[book],
+        WebUISubmit[Alert["Wait for the current evaluation to finish, or abort it before switching."], client]; Return[]
+    ];
+    If[target === previous["Kernel"] && TrueQ[target["ContainerReadyQ"]], Return[]];
+    book["EvaluatorSwitching"] = True;
+    book["EvaluatorSwitchToken"] = token;
+    EventFire[book, "EvaluatorStatus", <|"Client" -> client, "Label" -> "Connecting evaluator…"|>];
+    CoffeeLiqueur`Notebook`EvaluatorSessions`WaitForSession[target, Function[k,
+        If[book["EvaluatorSwitchToken"] =!= token || book["Socket"] =!= client || !TrueQ[book["Opened"]], Return[]];
+        If[busyNotebookQ[book],
+            book["EvaluatorSwitching"] = False; notifyEvaluator[book, client]; Return[]
+        ];
+        book["WebSocketQ"] = False;
+        book["KernelWebSocket"] = Null;
+        WebUISubmit[UINotebook["CreateServer"], client];
+        book["Evaluator"] = k["Container"];
+        EventFire[book, "AquairedKernel", True];
+        Then[checkWSLink[book, client, event, log], Function[Null,
+            If[book["EvaluatorSwitchToken"] === token && TrueQ[book["EvaluatorSwitching"]],
+                book["EvaluatorSwitching"] = False;
+                watchEvaluator[book, k];
+                CoffeeLiqueur`Notebook`EvaluatorSessions`Remember[book, k["Backend"]];
+                notifyEvaluator[book, client]
+            ]
+        ]];
+        If[k["UsesKernelLink"] =!= False,
+            SetTimeout[If[book["EvaluatorSwitchToken"] === token && TrueQ[book["EvaluatorSwitching"]] &&
+                    book["Socket"] === client && TrueQ[book["Opened"]],
+                book["EvaluatorSwitching"] = False;
+                If[MatchQ[previous, _Missing], book["Evaluator"] =., book["Evaluator"] = previous];
+                book["WebSocketQ"] = False;
+                book["KernelWebSocket"] = Null;
+                WebUISubmit[UINotebook["CreateServer"], client];
+                notifyEvaluator[book, client];
+                WebUISubmit[Alert["Could not connect to the selected kernel."], client]
+            ], 12000]
+        ]
+    ], Function[reason,
+        If[book["EvaluatorSwitchToken"] === token && book["Socket"] === client && TrueQ[book["Opened"]],
+            book["EvaluatorSwitching"] = False;
+            notifyEvaluator[book, client];
+            WebUISubmit[Alert[reason], client]
+        ]
+    ]]
+];
+
 
 
 projectCellOrUpdate[cell_, notebook_, secret_String, log_String, kernels_, cli_, modals_, parameters_, extensions__] := With[{
@@ -760,6 +805,9 @@ evaluateCell[cell_, notebook_, secret_String, log_String, kernels_, cli_, modals
         ];
     ];
 
+    If[TrueQ[notebook["EvaluatorSwitching"]],
+        WebUISubmit[Alert["The evaluator is still connecting."], client]; Return[promise]
+    ];
     Print["Evaluate"];
 
     (*/* Check kernel and evaluator */*)
@@ -780,12 +828,15 @@ evaluateCell[cell_, notebook_, secret_String, log_String, kernels_, cli_, modals
 
                             EventHandler[transaction // EventClone, {"Finished" -> Function[Null,
                                 Delete[transaction];
+                                notifyEvaluator[notebook, client];
                                 Echo["[Views/Notebook] Cell evaluation completed."];
                             ], "Error" -> Function[Null,
                                 Delete[transaction];
+                                notifyEvaluator[notebook, client];
                                 Echo["[Views/Notebook] Cell evaluation transaction failed."];
                             ]}];
 
+                            notifyEvaluator[notebook, client];
                             notebook["Evaluator"][transaction, <|"Ref" -> cell["Hash"], "Notebook" -> notebook["Hash"], "KernelWebSocket" -> notebook["KernelWebSocket"]|> ];
                         ];
                         EventFire[promise, "Resolve", True];
@@ -798,7 +849,7 @@ evaluateCell[cell_, notebook_, secret_String, log_String, kernels_, cli_, modals
             ];
         ];
     ,
-        If[Length[ReleaseHold @ kernels] == 0, Print["No kernels..."]; WebUISubmit[Alert["No Kernels are available"], client]; Return[] ];
+
         
         requestKernel[notebook, kernels, modals, log, client, Function[Null,
             With[{},
@@ -866,7 +917,9 @@ Script[OptionsPattern[]] := With[{
             }
 
             core['<UINotebook/>'].CreateServer = async (args, env) => {
+                const previous = server.kernel;
                 server.kernel = new Server('Evaluation Kernel');
+                previous?.evaluationSocket?.close();
                 console.warn("server.kernel :: created, waiting for initialization...");
             }
 
@@ -889,7 +942,8 @@ Script[OptionsPattern[]] := With[{
                     return {Message:'Already connected'};
                 }
 
-                server.kernel.connected = true;
+                const connection = server.kernel;
+                connection.connected = true;
                 let socket;
                 if (options.PrefixMode) {
                     socket = new WebSocket((window.location.protocol == "https:" ? "wss://" : "ws://")+window.location.hostname+':'+window.location.port+'/'+options.PrefixMode);
@@ -897,12 +951,14 @@ Script[OptionsPattern[]] := With[{
                     socket = new WebSocket((window.location.protocol == "https:" ? "wss://" : "ws://")+window.location.hostname+':'+port);
                 }
 
+                connection.evaluationSocket = socket;
                 socket.binaryType = "arraybuffer";
                 socket.onmessage = interpretate.handleMessage;
 
                 socket.onopen = function(e) {
                   console.warn("[open] Evaluation Kernel");
-                  server.kernel.init({socket: socket});
+                  if (server.kernel !== connection) return;
+                  connection.init({socket: socket});
                   server.io.fire(ev, true, 'WebSocketConnected');
                 }; 
 
@@ -912,8 +968,9 @@ Script[OptionsPattern[]] := With[{
                   console.log(event);
                   console.warn('Connection lost to a Evaluation Kernel');
                   //server.kernel = undefined;
-                  server.kernel.connected = false;
-                  server.kernel.dispose();
+                  connection.connected = false;
+                  connection.dispose();
+                  if (server.kernel !== connection) return;
 
                   server.io.fire(ev, true, 'WebSocketLost');
                 }; 
@@ -1003,7 +1060,10 @@ destructor[notebook_, secret_, __] := With[{},
     EventRemove[secret];
     (* /* make sure that WebSocketQ flag is removed */ *)
     notebook["WebSocketQ"] = False;
+    If[MatchQ[notebook["EvaluatorListener"], _CoffeeLiqueur`Misc`Events`EventObject], EventRemove[notebook["EvaluatorListener"]]];
     notebook["Opened"] = False;
+    notebook["EvaluatorSwitching"] = False;
+    notebook["EvaluatorSwitchToken"] = None;
     notebook["AskedForReload"] = False;
     notebook["HashCheckInProgress"] = False;
     notebook["SavingInProgress"] = False;
@@ -1046,6 +1106,7 @@ Component[OptionsPattern[]] := With[{
     parameters = OptionValue["Parameters"],
     controller     = OptionValue["Controls"],
     modals         = OptionValue["Modals"],
+    pickerPort     = CreateUUID[],
     log = OptionValue["Messanger"],
     kernels = OptionValue["Kernels"],
 
@@ -1144,58 +1205,76 @@ Component[OptionsPattern[]] := With[{
             If[appGlobals =!= Null, appGlobals["CurrentNotebook"] = notebook];
         ],
 
-        "ChangeKernel" -> Function[p, Module[{kernel, client, payload = <||>},
-            If[AssociationQ[p], payload = p];
-
-            client = Lookup[payload, "Client", $CurrentWebSocket];
-
-            If[Length[ReleaseHold @ kernels] == 0, WebUISubmit[Alert["No Kernels are available"], client]; Return[] ];
-         
-            If[MemberQ[notebook["Properties"], "Evaluator"],
-                notebook["Evaluator"] = .;
-                notebook["WebSocketQ"] = False; 
-                WebUISubmit[UINotebook["CreateServer"], client];
+        "ChangeKernel" -> Function[p, Module[{client, target, running, types, unavailable, labels, choice, current},
+            client = If[AssociationQ[p], Lookup[p, "Client", $CurrentWebSocket], $CurrentWebSocket];
+            If[AssociationQ[p] && KeyExistsQ[p, "Kernel"],
+                target = SelectFirst[ReleaseHold[kernels], #["Hash"] === p["Kernel"] &, $Failed];
+                switchEvaluator[notebook, target, client, secret, log]; Return[]
             ];
-
-            With[{cli = client},
-
-                If[KeyExistsQ[payload, "Kernel"],
-
-                    kernel = GenericKernel`HashMap[payload["Kernel"]];
-            
-                    notebook["Evaluator"] = kernel["Container"];
-
-                    If[TrueQ[kernel["ContainerReadyQ"]],
-                        EventFire[notebook, "AquairedKernel", True];
-                        Then[checkWSLink[notebook, cli, secret, log], Function[Null,
-                            Echo["[Views/Notebook] Notebook evaluation kernel changed."];
-
-                            ClearAll[client];
-                            ClearAll[kernel]; ClearAll[payload];
-                        ] ];
-                    ,
-                        Echo[kernel, "[Views/Notebook] kernel: "];
-                        WebUISubmit[Alert["Initialization is not complete. Please try again a bit later"], cli];
-                    ];
-
-                ,
-
-                    requestKernel[notebook, kernels,  modals, log, cli, Function[Null,
-                        Then[checkWSLink[notebook, cli, secret, log], Function[Null,
-                            Echo["[Views/Notebook] Notebook evaluation kernel changed."];
-
-                            ClearAll[client];
-                            ClearAll[kernel]; ClearAll[payload];
-                        ] ];
-                    ]];
-                
-                ];
-            ];    
-        ] ],
+            If[busyNotebookQ[notebook] || TrueQ[notebook["EvaluatorSwitching"]],
+                WebUISubmit[Alert["Wait for the current evaluation or connection to finish."], client]; Return[]
+            ];
+            running = ReleaseHold[kernels];
+            types = CoffeeLiqueur`Notebook`EvaluatorSessions`AvailableBackends[];
+            unavailable = CoffeeLiqueur`Notebook`EvaluatorSessions`UnavailableBackends[];
+            current = notebook["Evaluator"]["Kernel"];
+            labels = Join[
+                (StringJoin[If[# === current, "Connected · ", "Connect · "], #["Name"]] & /@ running),
+                (StringJoin["Start new · ", CoffeeLiqueur`Notebook`EvaluatorSessions`BackendName[#]] & /@ types),
+                If[MemberQ[running, current], {"Disconnect this notebook", "Restart evaluator…", "Shut down evaluator…"}, {}]
+            ];
+            choice = Promise[];
+            Then[choice, Function[index,
+                If[!IntegerQ[index] || !Between[index, {1, Length[labels]}] ||
+                    notebook["Socket"] =!= client || !TrueQ[notebook["Opened"]] ||
+                    busyNotebookQ[notebook] || TrueQ[notebook["EvaluatorSwitching"]], Return[]];
+                Which[
+                    LessEqual[index, Length[running]],
+                        target = running[[index]];
+                        If[!MemberQ[ReleaseHold[kernels], target], target = $Failed];
+                        switchEvaluator[notebook, target, client, secret, log],
+                    LessEqual[index, Length[running] + Length[types]],
+                        switchEvaluator[notebook, CoffeeLiqueur`Notebook`EvaluatorSessions`NewSession[types[[index - Length[running]]], appEvents], client, secret, log],
+                    current =!= notebook["Evaluator"]["Kernel"], Null,
+                    labels[[index]] === "Disconnect this notebook",
+                        notebook["Evaluator"] =.;
+                        notebook["WebSocketQ"] = False;
+                        notebook["KernelWebSocket"] = Null;
+                        WebUISubmit[UINotebook["CreateServer"], client];
+                        notifyEvaluator[notebook, client],
+                    True,
+                        With[{confirm = Promise[], action = labels[[index]], k = current},
+                            Then[confirm, Function[answer,
+                                If[answer === 1 && notebook["Evaluator"]["Kernel"] === k &&
+                                    MemberQ[ReleaseHold[kernels], k],
+                                    If[action === "Restart evaluator…", GenericKernel`Restart[k], GenericKernel`Unlink[k]];
+                                    Scan[Function[book, notifyEvaluator[book, book["Socket"]]], CoffeeLiqueur`Notebook`EvaluatorSessions`Owners[k]]
+                                ]
+                            ]];
+                            EventFire[pickerPort, "SelectBox", <|"Promise" -> confirm, "message" ->
+                                StringJoin["This affects all notebooks connected to ", k["Name"], "."],
+                                "title" -> action, "list" -> {"Continue"}|>]
+                        ]
+                ]
+            ]];
+            EventFire[pickerPort, "SelectBox", <|"Promise" -> choice, "message" -> If[unavailable === {},
+                    "Connect to an evaluator session or start a new one.",
+                    StringJoin["No executable found for ", StringRiffle[
+                        CoffeeLiqueur`Notebook`EvaluatorSessions`BackendName /@ unavailable, ", "], "."]
+                ],
+                "title" -> "Notebook evaluator", "list" -> labels|>]
+        ]],
 
         "RestartKernel" -> Function[Null,
             Echo["[Views/Notebook] Restarting the evaluation kernel manually."];
-            notebook["Evaluator"]["Kernel"] // GenericKernel`Restart;
+            With[{k = notebook["Evaluator"]["Kernel"]},
+                If[MemberQ[ReleaseHold[kernels], k],
+                    If[Length[CoffeeLiqueur`Notebook`EvaluatorSessions`Owners[k]] > 1,
+                        EventFire[controller, "ChangeKernel", <|"Client" -> $CurrentWebSocket|>],
+                        GenericKernel`Restart[k]
+                    ]
+                ]
+            ];
         ],
 
         "ClearOutputs" -> Function[Null,
@@ -1286,6 +1365,8 @@ Component[OptionsPattern[]] := With[{
             notebook["WebSocketQ"] = False; 
             notebook["Opened"] = True;
             notebook["Socket"] = $CurrentWebSocket;
+            notifyEvaluator[notebook, $CurrentWebSocket];
+            If[StringQ[notebook["Evaluator"]["Kernel"]["Hash"]], watchEvaluator[notebook, notebook["Evaluator"]["Kernel"]]];
             notebook["ModalsChannel"] = modals;
             notebook["MessangerChannel"] = log;
             notebook["Controller"] = controller;
@@ -1300,6 +1381,7 @@ Component[OptionsPattern[]] := With[{
                     EventFire[appEvents, "Notebook:Close", notebook];
                     EventFire[notebook, "OnClose", True];
                     
+                    EventRemove[pickerPort];
                     destructor[notebook, secret, parameters, extensions];
                 ]}];
             ];
@@ -1509,7 +1591,8 @@ Component[OptionsPattern[]] := With[{
     With[{nid = notebook["Hash"], mainStyle = If[TrueQ[parameters["Draggable"]], "app-region: drag", "app-region: no-drag"]},
 
         <main class="grow flex flex-col overflow-hidden dark:invert dark:win:contrast-100 dark:win:shadow-0 win:m-4 win:mt-2 win:rounded-lg win:shadow bg-g-trans" style="{mainStyle}">
-            <KernelIndicator Notebook={notebook}/>
+            <KernelIndicator Notebook={notebook} Controls={controller}/>
+            <EvaluatorPickerModal Port={pickerPort} Client={EvaluatorPickerClient} ElectronQ={False}/>
             <ExtensionTemplateInjection Template={"Notebook-Prolog"} Notebook={notebook} Event={secret} />
             <TopBar Notebook={notebook}/>
             <ExtensionTemplateWrapper Template={"CellsContainer"} Notebook={notebook} Event={secret}>

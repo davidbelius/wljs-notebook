@@ -138,6 +138,7 @@ $Env = Join[<|
   "ws"   -> 20559,
   "jtp"  -> 20562,
   "ws2"  -> 20563,
+  "evaluatorIdleSeconds" -> 0,
 
   "wsprefix" -> False,
   "ws2prefix" -> False,
@@ -276,17 +277,17 @@ If[FailureQ[
   Exit[0]
 ] &/@ WLJSPackages`Includes["frontend"]; 
 
-If[Internal`WoxiQ,
-  $Env["backend"] = "woxi";
-  LocalKernel`$LocalKernelType = CoffeeLiqueur`Notebook`Woxi`WorkerKernel;
-];
+If[Internal`WoxiQ, $Env["backend"] = "woxi"];
 If[Lookup[$Env, "backend", ""] === "woxi",
-  Get[FileNameJoin[{Directory[], "Frontend", "Woxi.wl"}]];
-  If[CoffeeLiqueur`Notebook`Woxi`RegisterEvaluator[Lookup[$Env, "woxiExecutable", If[Internal`WoxiQ, Internal`WoxiExecutable, "woxi"]]] =!= True,
-    Print["[Startup] Cannot register the requested Woxi backend."];
-    Exit[1]
-  ]
+  LocalKernel`$LocalKernelType = CoffeeLiqueur`Notebook`Woxi`WorkerKernel
 ];
+
+Get[FileNameJoin[{Directory[], "Frontend", "Woxi.wl"}]];
+Get[FileNameJoin[{Directory[], "Frontend", "ScriptEvaluator.wl"}]];
+Needs["CoffeeLiqueur`Notebook`KernelAutolaunch`"->"kaf`", FileNameJoin[{Directory[], "Frontend", "Autolaunch.wl"}] ];
+Get[FileNameJoin[{Directory[], "Frontend", "EvaluatorSessions.wl"}]];
+hostBackend = Which[Internal`WoxiQ, "woxi", Internal`SymjaQ, "symja", True, "wolfram"];
+CoffeeLiqueur`Notebook`EvaluatorSessions`Configure[$Env, hostBackend];
 
 CoffeeLiqueur`WLX`Importer`Private`CacheControl["Hour"];
 
@@ -421,9 +422,11 @@ middleware[app_][request_] := app[request]
 Downloader["HTTPUHandler"->http];
 
 (* Launch evaluation kernel a bit earlier *)
-Needs["CoffeeLiqueur`Notebook`KernelAutolaunch`"->"kaf`", FileNameJoin[{Directory[], "Frontend", "Autolaunch.wl"}] ];
 
-kaf`autostart[LocalKernel`LocalKernel[ "Name"->Internal`NoWR`RandomWord[] ], Hold[AppExtensions`KernelList], kernelUtils`initializeKernel[<|"env" -> $Env|>], kernelUtils`deinitializeKernel];
+kaf`autostart[LocalKernel`LocalKernel[
+  "Name" -> If[Lookup[$Env, "backend", ""] === "woxi", "Woxi", CoffeeLiqueur`Notebook`EvaluatorSessions`BackendName[hostBackend]],
+  "Backend" -> If[Lookup[$Env, "backend", ""] === "woxi", "woxi", hostBackend],
+  "StartupSession" -> True], Hold[AppExtensions`KernelList], kernelUtils`initializeKernel[<|"env" -> $Env|>], kernelUtils`deinitializeKernel];
 
 
 

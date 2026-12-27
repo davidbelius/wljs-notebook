@@ -25,14 +25,14 @@ init[o_] := With[{uid = CreateUUID[]},
     o
 ];
 
-CreateUType[StandardEvaluator, init, {"Priority"->Infinity, "InitKernel"->Identity, "Pattern"->(_), "Name"->"Untitled Static Evaluator", "RequiresKernelLink"->True}]
+CreateUType[StandardEvaluator, init, {"Priority"->Infinity, "InitKernel"->Identity, "Pattern"->(_), "Name"->"Untitled Static Evaluator", "RequiresKernelLink"->True, "SupportsKernel"->(True&)}]
 
 (* A worker can handle transactions over its own transport. Only initialize
    extensions that can run on that transport or entirely in the frontend. *)
-evaluators[k_] := If[k["UsesKernelLink"] === False,
-    Select[eList, #["RequiresKernelLink"] === False &],
-    eList
-]
+evaluators[k_] := Select[eList, Function[e,
+    (k["UsesKernelLink"] =!= False || e["RequiresKernelLink"] === False) &&
+    TrueQ[e["SupportsKernel"][k]]
+]];
 
 (* static structure with a single instance or??? *)
 Container[k_(*Kernel*)] := Module[{},

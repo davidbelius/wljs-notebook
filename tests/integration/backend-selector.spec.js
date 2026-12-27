@@ -110,7 +110,7 @@ test('select engines in the browser and keep a saved notebook across switches', 
       await expect(output).toHaveText('72', { timeout: 30000 });
       await picker.keyboard.press('ControlOrMeta+s');
       await expect.poll(() => readFile(file, 'utf8'), { timeout: 15000 }).toContain('probe[4]');
-      const link = picker.getByRole('link', { name: 'Change backend' });
+      const link = picker.getByRole('link', { name: 'Change server backend' });
       await expect(link).toBeVisible();
       if (hostedURL) expect(new URL(await link.getAttribute('href')).origin).toBe(hostedURL);
       if (index + 1 < requested.length) {

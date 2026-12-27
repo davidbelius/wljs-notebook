@@ -28,6 +28,14 @@ fail[t_, reason_] := EventFire[t, "Error", reason];
 stop[key_, reason_] := Module[{id = session[key], pending},
   If[!StringQ[id], Return[]];
   session[key] =.;
+  If[TrueQ[waiting[key]],
+    waiting[key] =.;
+    With[{k = kernel`HashMap[key]},
+      k["State"] = "Failed";
+      k["Error"] = reason;
+      EventFire[k, "State", "Failed"]
+    ]
+  ];
   pending = queue[id];
   If[MatchQ[listener[id], _SocketListener], Quiet[DeleteObject[listener[id]]]];
   If[MatchQ[client[id], _SocketObject], Quiet[Close[client[id]]]];
@@ -104,7 +112,15 @@ receive[key_, id_, packet_] := Module[{source, bytes, reply, t},
   reply = Quiet[ImportString[bytes, "RawJSON"]];
   If[client[id] === None,
     If[AssociationQ[reply] && reply["session"] === id,
-      client[id] = source; sendNext[key, id],
+      client[id] = source;
+      If[TrueQ[waiting[key]],
+        waiting[key] =.;
+        With[{k = kernel`HashMap[key]},
+          k["ReadyQ"] = True;
+          EventFire[k, "Connected", True]
+        ]
+      ];
+      sendNext[key, id],
       Close[source]
     ];
     Return[]
@@ -127,7 +143,7 @@ checkWorker[key_, id_] := If[session[key] === id,
 
 launch[key_, t_, executable_] := Module[{id = CreateUUID[], port},
   session[key] = id;
-  queue[id] = {t}; client[id] = None; buffer[id] = "";
+  queue[id] = If[t === None, {}, {t}]; client[id] = None; buffer[id] = "";
   server[id] = SocketOpen[{"127.0.0.1", 0}];
   port = server[id]["DestinationPort"];
   If[!IntegerQ[port] || port <= 0, stop[key, "Cannot open a loopback socket for Woxi."]; Return[]];
@@ -166,8 +182,8 @@ update[key_String, widget_String, values_List] := Module[{id = session[key], p},
 ];
 
 initialize[k_] := With[{key = k["Hash"]},
-  stop[key, "Kernel restarted."];
   If[Head[k] === WorkerKernel, Return[]];
+  stop[key, "Kernel restarted."];
   EventHandler[EventClone[k], {
     "Exit" -> Function[Null, stop[key, "Kernel closed."]],
     "State" -> Function[state, If[state === "Stopped", stop[key, "Kernel stopped."]]]
@@ -177,16 +193,17 @@ initialize[k_] := With[{key = k["Hash"]},
 (* WLJS and the worker communicate on the server. A browser needs only
    the existing notebook connection. The process starts on first use. *)
 CreateUType[WorkerKernel, kernel`Kernel, {
-  "Name" -> "Woxi", "RootDirectory" -> Directory[], "UsesKernelLink" -> False,
+  "Name" -> "Woxi", "Backend" -> "woxi", "RootDirectory" -> Directory[], "UsesKernelLink" -> False,
   "ReadyQ" -> False, "ContainerReadyQ" -> False, "State" -> "Undefined"
 }];
 
-WorkerKernel /: kernel`Start[k_WorkerKernel] := (
+WorkerKernel /: kernel`Start[k_WorkerKernel] := With[{key = k["Hash"]},
   k["Dead"] = False;
   k["State"] = "Starting";
-  k["ReadyQ"] = True;
-  EventFire[k, "Connected", True]
-);
+  k["ReadyQ"] = False;
+  waiting[key] = True;
+  launch[key, None, workerExecutable]
+];
 
 stopKernel[k_] := (
   k["ReadyQ"] = False;
@@ -202,9 +219,11 @@ WorkerKernel /: kernel`Unlink[k_WorkerKernel] := (stopKernel[k]; EventFire[k, "E
 WorkerKernel /: kernel`AbortEvaluation[k_WorkerKernel] := stop[k["Hash"], "Woxi aborted. The session was reset."];
 
 RegisterEvaluator[executable_String] := (
+  workerExecutable = executable;
   app`HeaderAssets = Append[app`HeaderAssets, <|"Type" -> "JS", "Path" -> "/Views/Common/Assets/woxi.js"|>];
   (* Extension-specific evaluators (.md, .js, ...) keep their higher priority. *)
-  evaluator = eval`StandardEvaluator["Name" -> "Woxi", "InitKernel" -> initialize, "Priority" -> 998, "RequiresKernelLink" -> False];
+  evaluator = eval`StandardEvaluator["Name" -> "Woxi", "InitKernel" -> initialize, "Priority" -> 998, "RequiresKernelLink" -> False,
+    "SupportsKernel" -> (Head[#] === WorkerKernel &)];
   eval`ReadyQ[evaluator, k_] := TrueQ[k["ReadyQ"]];
   eval`EvaluateTransaction[evaluator, k_, t_] := submit[k["Hash"], t, executable];
   eval`TerminateTransactions[evaluator, token_, k_, notebook_] := With[{key = k["Hash"]},

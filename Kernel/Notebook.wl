@@ -189,7 +189,7 @@ Options[LoadFromString] = {"Hash" :> CreateUUID[]}
 
 (* depricated! *)
 Serialize[n_NotebookObj] := Module[{props},
-    props = {# -> n[#]} &/@ Complement[n["Properties"], {"Hash", "Format", "ChatBook", "CellsInitialized", "Socket", "EvaluationContext", "Opened","WebSocketQ", "Evaluator", "Cells", "Properties","Icon","Self", "Init", "Kernel"}];
+    props = {# -> n[#]} &/@ Complement[n["Properties"], {"Hash", "Format", "ChatBook", "CellsInitialized", "Socket", "EvaluationContext", "Opened","WebSocketQ", "Evaluator", "EvaluatorSwitching", "EvaluatorSwitchToken", "EvaluatorListener", "Cells", "Properties","Icon","Self", "Init", "Kernel"}];
     props // Flatten // Association
 ]
 
