@@ -13,7 +13,10 @@ let pending;
 let discovering = false;
 const form = document.querySelector('form');
 
-for (const [id, name] of Object.entries(labels)) {
+const hosted = document.body.dataset.hosted === 'true';
+const available = engine => engine?.available ?? Boolean(engine?.executable);
+get('override-help').hidden = hosted;
+if (!hosted) for (const [id, name] of Object.entries(labels)) {
   const label = document.createElement('label');
   label.textContent = name;
   const input = document.createElement('input');
@@ -37,24 +40,24 @@ async function api(route, body) {
 }
 function update() {
   get('evaluator').disabled = busy || chosen === 'woxi';
-  get('evaluator').options[1].disabled = !inventory.woxi?.executable;
+  get('evaluator').options[1].disabled = !available(inventory.woxi);
   const hybrid = chosen !== 'woxi' && get('evaluator').value === 'woxi';
-  get('start').disabled = busy || discovering || !inventory[chosen]?.executable || (hybrid && !inventory.woxi?.executable);
+  get('start').disabled = busy || discovering || !available(inventory[chosen]) || (hybrid && !available(inventory.woxi));
   get('start').textContent = active?.url ? 'Switch backend' : 'Start WLJS';
   get('refresh').disabled = busy || discovering;
   get('choices').disabled = busy;
   get('cancel').hidden = !busy;
   get('return').hidden = !active?.url;
-  if (active?.url) get('return').href = active.url + (/^\/(?![\/\\])/.test(returnPath) ? returnPath : '/');
+  if (active?.returnURL) get('return').href = active.returnURL;
 }
 async function discover() {
   discovering = true;
   update();
   try {
-    inventory = await api('discover', { paths: paths() });
+    inventory = await api('discover', hosted ? {} : { paths: paths() });
     const fieldset = get('choices');
     for (const child of [...fieldset.children].slice(1)) child.remove();
-    if (!inventory[chosen]?.executable) chosen = Object.keys(inventory).find(id => inventory[id].executable) || chosen;
+    if (!available(inventory[chosen])) chosen = Object.keys(inventory).find(id => available(inventory[id])) || chosen;
     for (const [id, engine] of Object.entries(inventory)) {
       const row = document.createElement('label');
       row.className = 'choice';
@@ -63,7 +66,7 @@ async function discover() {
       input.name = 'backend';
       input.value = id;
       input.checked = id === chosen;
-      input.disabled = !engine.executable;
+      input.disabled = !available(engine);
       input.addEventListener('change', () => { chosen = id; update(); });
       const copy = document.createElement('span');
       copy.textContent = engine.label + (id === 'wolfram' ? '' : ' · experimental');
@@ -82,7 +85,7 @@ async function discover() {
 }
 async function refresh() {
   try {
-    active = await api('status');
+    active = await api('status?return=' + encodeURIComponent(returnPath));
     busy = active.busy;
     if (pending === active.attempt && active.phase === 'running' && !busy) {
       try {
@@ -114,7 +117,7 @@ form.addEventListener('submit', async event => {
   if (busy || get('start').disabled) return;
   if (active?.url && !confirm('Switching restarts WLJS and clears live kernel definitions. Save all open notebooks before continuing. Continue only after saving.')) return;
   const evaluator = chosen === 'woxi' || get('evaluator').value === 'host' ? chosen : 'woxi';
-  prefs = { host: chosen, evaluator: get('evaluator').value, paths: paths() };
+  prefs = { host: chosen, evaluator: get('evaluator').value, ...(hosted ? {} : { paths: paths() }) };
   busy = true;
   update();
   try {

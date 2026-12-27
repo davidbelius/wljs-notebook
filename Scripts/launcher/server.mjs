@@ -85,6 +85,7 @@ async function start(host, evaluator, paths, returnPath) {
     const marker = '<<<IPC>>>["runningAt",["' + loopback + '",' + options.http + ']]';
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding('utf8').on('data', chunk => {
+        if (hosted) process.stderr.write(chunk);
         run.log = (run.log + chunk).slice(-12000);
         run.ready ||= run.log.includes(marker);
       });
@@ -103,7 +104,7 @@ async function start(host, evaluator, paths, returnPath) {
         void r.body?.cancel();
         return r.ok;
       }, () => false)) {
-        state = { phase: 'running', host, evaluator, url, destination: url + returnPath, attempt: id };
+        state = { phase: 'running', host, evaluator, url, destination: destination(url, returnPath), attempt: id };
         return;
       }
       await sleep(300);
@@ -111,9 +112,10 @@ async function start(host, evaluator, paths, returnPath) {
     if (id === attempt) throw new Error(run.exited ? 'WLJS exited during startup.' : 'WLJS startup timed out.');
     await stop();
   } catch (error) {
+    if (hosted) console.error(error);
     const log = replaced ? current?.log : '';
     if (replaced) await stop();
-    if (id === attempt) state = { ...(replaced ? {} : state), phase: 'failed', error: error.message, log, attempt: id };
+    if (id === attempt) state = { ...(replaced ? {} : state), phase: 'failed', error: hosted ? 'Backend startup failed. Check the service journal.' : error.message, log, attempt: id };
   } finally {
     operation = false;
     if (id !== attempt) state = current && !current.exited && state.url ?
@@ -135,27 +137,45 @@ async function readJson(request) {
   return JSON.parse(text);
 }
 
+function destination(origin, path = '/') {
+  if (typeof path !== 'string' || !/^\/(?![\/\\])/.test(path) || /[\p{Cc}\\]/u.test(path)) {
+    throw new Error('Invalid notebook return path');
+  }
+  const target = new URL(path, origin);
+  if (target.origin !== origin) throw new Error('Invalid notebook return origin');
+  return target.href;
+}
+
 const assets = { '/': ['index.html', 'text/html'], '/ui.js': ['ui.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'] };
 const server = createServer(async (request, response) => {
-  const authority = loopback + ':' + server.address().port;
+  const origin = hosted?.selector.origin || 'http://' + loopback + ':' + server.address().port;
+  const authority = new URL(origin).host;
   if (request.headers.host !== authority) return json(response, 403, { error: 'Invalid host' });
-  const requestURL = new URL(request.url, 'http://' + authority);
-  const route = requestURL.pathname;
   try {
+    const requestURL = new URL(request.url, origin);
+    const route = requestURL.pathname;
     if (request.method === 'GET' && Object.hasOwn(assets, route)) {
       const [file, type] = assets[route];
-      const content = await readFile(new URL(file, import.meta.url));
+      let content = await readFile(new URL(file, import.meta.url), 'utf8');
+      if (hosted && route === '/') content = content.replace('<body>', '<body data-hosted="true">');
       response.writeHead(200, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store',
         'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'" });
       return response.end(content);
     }
     if (request.method === 'GET' && route === '/api/status') {
       const log = state.log || (operation || requestURL.searchParams.get('log') === '1' ? current?.log : undefined);
-      return json(response, 200, { ...state, busy: operation, log });
+      const status = { ...state, busy: operation, log: hosted ? undefined : log };
+      if (state.url) {
+        try { status.returnURL = destination(state.url, requestURL.searchParams.get('return') || '/'); }
+        catch { status.returnURL = destination(state.url); }
+      }
+      return json(response, 200, status);
     }
-    if (request.method !== 'POST' || request.headers.origin !== 'http://' + authority ||
-        request.headers['content-type'] !== 'application/json') return json(response, 403, { error: 'Request denied' });
+    if (request.method !== 'POST' || request.headers.origin !== origin ||
+        !/^application\/json(?:;.*)?$/i.test(request.headers['content-type'] || '')) return json(response, 403, { error: 'Request denied' });
     const body = await readJson(request);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Expected a JSON object');
+    if (hosted && Object.hasOwn(body, 'paths')) throw new Error('Executable overrides are disabled');
     const paths = body.paths || {};
     for (const [id, path] of Object.entries(paths)) {
       if (!Object.hasOwn(engines, id) || typeof path !== 'string') throw new Error('Invalid executable paths');
@@ -163,7 +183,10 @@ const server = createServer(async (request, response) => {
     if (route === '/api/discover') {
       const results = await Promise.all(Object.keys(engines).map(async id => {
         const { env, ...details } = await inspect(id, paths[id], hosted);
-        return [id, { label: engines[id].label, ...details }];
+        return [id, hosted ? {
+          label: engines[id].label, available: !details.error,
+          ...(details.error ? { error: 'Engine unavailable' } : {})
+        } : { label: engines[id].label, ...details }];
       }));
       return json(response, 200, Object.fromEntries(results));
     }
@@ -177,6 +200,7 @@ const server = createServer(async (request, response) => {
     const { host, evaluator } = body;
     launchArgs(host, evaluator, {}, '');
     const returnPath = typeof body.returnPath === 'string' && /^\/(?![\/\\])[^\r\n\\]*$/.test(body.returnPath) ? body.returnPath : '/';
+    if (hosted) destination(hosted.notebook.origin, body.returnPath);
     void start(host, evaluator, paths, returnPath);
     return json(response, 202, { attempt });
   } catch (error) {
