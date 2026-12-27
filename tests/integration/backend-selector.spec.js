@@ -42,6 +42,7 @@ test('select engines in the browser and keep a saved notebook across switches', 
   });
   const closed = launcher && new Promise(resolve => launcher.once('close', resolve));
   const filePath = '/folder/' + encodeURIComponent(file);
+  const graphicsChecked = new Set();
   let notebook = page;
   let launcherURL;
   try {
@@ -89,6 +90,22 @@ test('select engines in the browser and keep a saved notebook across switches', 
       await expect(output).toHaveText(backends[evaluator], { timeout: 150000 });
       await evaluate('probe[t_] := t^3 + 2 t; probe[7]');
       await expect(output).toHaveText('357', { timeout: 30000 });
+      if (hostedURL && !graphicsChecked.has(evaluator)) {
+        await evaluate('Plot[x^2, {x, -1, 1}]');
+        if (evaluator === 'woxi') {
+          const plot = output.getByRole('img', { name: 'Woxi graphic' });
+          await expect(plot).toBeVisible({ timeout: 30000 });
+          await expect.poll(() => plot.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+          await evaluate('Manipulate[probe[n], {{n,3}, 1, 10, 1}]');
+          const control = output.locator('wljs-woxi-sliders');
+          await expect(control.locator('output')).toHaveText('33', { timeout: 30000 });
+          await control.getByRole('slider').press('ArrowRight');
+          await expect(control.locator('output')).toHaveText('72', { timeout: 30000 });
+        } else {
+          await expect(output.locator('svg').first()).toBeVisible({ timeout: 30000 });
+        }
+        graphicsChecked.add(evaluator);
+      }
       await evaluate('probe[4]');
       await expect(output).toHaveText('72', { timeout: 30000 });
       await picker.keyboard.press('ControlOrMeta+s');
