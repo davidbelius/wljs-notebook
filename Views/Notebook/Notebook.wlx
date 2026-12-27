@@ -271,7 +271,7 @@ checkWSLink[notebook_, client_, event_String, log_String, p_:Null] := With[{
 busyNotebookQ[book_] := AnyTrue[book["Cells"], #["State"] =!= "Idle" &];
 
 sessionLabel[book_] := With[{k = book["Evaluator"]["Kernel"]},
-    If[!StringQ[k["Name"]], "Choose evaluator",
+    If[!StringQ[k["Name"]], "No session",
         StringJoin[k["Name"], Switch[k["State"], "Initialized", If[busyNotebookQ[book], " · Busy", ""],
             "Failed", " · Failed", "Stopped", " · Stopped", _, " · Connecting"]]]
 ];

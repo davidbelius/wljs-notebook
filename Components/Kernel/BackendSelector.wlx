@@ -4,12 +4,12 @@ Component[OptionsPattern[]] := With[{
   origin = Lookup[OptionValue["Env"], "launcherOrigin", ""],
   port = Lookup[OptionValue["Env"], "launcherPort", ""]
 },
-  With[{SelectorLink := If[StringQ[origin] && StringStartsQ[origin, "https://"],
+  With[{BackendText = StringJoin["WLJS backend · ", BackendName, EvaluatorLabel], SelectorLink := If[StringQ[origin] && StringStartsQ[origin, "https://"],
     switchLink[StringJoin[origin, "/"]],
     If[StringQ[port] && StringMatchQ[port, DigitCharacter..],
       switchLink[StringJoin["http://127.0.0.1:", port, "/"]], ""]]},
-    <div class="text-xs px-4 py-1" style="-webkit-app-region:none">
-      <span>WLJS backend · <BackendName/><EvaluatorLabel/></span>
+    <div class="wljs-backend-bar text-xs px-4 py-1">
+      <span><BackendText/></span>
       <SelectorLink/>
     </div>
   ]
@@ -17,7 +17,7 @@ Component[OptionsPattern[]] := With[{
 
 switchLink[address_String] := With[{SelectorURL = address},
   {
-    <a class="ml-2 underline" target="_blank" rel="noopener" href="{SelectorURL}" id="wljs-backend-selector">Change WLJS backend</a>
+    <a class="underline" target="_blank" rel="noopener" href="{SelectorURL}" id="wljs-backend-selector">Change WLJS backend</a>
     ,
     <script type="module">
       const link = document.getElementById('wljs-backend-selector');

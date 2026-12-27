@@ -509,6 +509,31 @@ input::selection {
     background: rgb(240, 240, 240);
 }
 
+.wljs-backend-bar,
+.wljs-notebook-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  color: #171717;
+  background: white;
+  -webkit-app-region: no-drag;
+}
+
+.wljs-backend-bar a,
+.wljs-notebook-picker button {
+  color: inherit;
+  text-underline-offset: 0.15em;
+}
+
+/* The notebook already receives the theme's inversion filter. */
+@media (prefers-color-scheme: dark) {
+  .wljs-backend-bar {
+    color: #fafafa;
+    background: rgb(30, 30, 31);
+  }
+}
+
 .wljs-root-bg {
   background: white;
 }

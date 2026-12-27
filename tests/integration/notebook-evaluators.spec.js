@@ -46,11 +46,11 @@ test('three notebooks use independent evaluator sessions in the same WLJS server
     if (hostedURL) expect(running.websocketPorts).toEqual([4001]);
     const base = new URL(running.url).origin;
     const pages = [page, await context.newPage(), await context.newPage()];
-    const button = p => p.locator('button[title="Notebook evaluator"]');
+    const session = p => p.locator('.wljs-notebook-picker [role=status]');
     await Promise.all(pages.map((p, i) => p.goto(base + '/folder/' + encodeURIComponent(files[i]))));
 
     async function select(p, option) {
-      await button(p).click();
+      await p.getByRole('button', { name: 'Change notebook backend' }).click();
       await p.getByText(option, { exact: typeof option === 'string' }).click();
     }
     async function submit(p, code) {
@@ -66,37 +66,37 @@ test('three notebooks use independent evaluator sessions in the same WLJS server
     }
 
     await select(pages[0], 'Start new · Wolfram Engine');
-    await expect(button(pages[0])).toHaveText(/^Wolfram Engine [a-f0-9]+$/, { timeout: 100_000 });
-    const original = await button(pages[0]).innerText();
+    await expect(session(pages[0])).toHaveText(/^Wolfram Engine [a-f0-9]+$/, { timeout: 100_000 });
+    const original = await session(pages[0]).innerText();
     await select(pages[1], 'Start new · Woxi');
-    await expect(button(pages[1])).toHaveText(/^Woxi [a-f0-9]+$/, { timeout: 100_000 });
-    const shared = await button(pages[1]).innerText();
+    await expect(session(pages[1])).toHaveText(/^Woxi [a-f0-9]+$/, { timeout: 100_000 });
+    const shared = await session(pages[1]).innerText();
     await select(pages[2], 'Start new · Symja');
-    await expect(button(pages[2])).toHaveText(/^Symja [a-f0-9]+$/, { timeout: 100_000 });
+    await expect(session(pages[2])).toHaveText(/^Symja [a-f0-9]+$/, { timeout: 100_000 });
     await Promise.all([
       evaluate(pages[0], 'x=11;{$Version,x^2}', /for Linux.*121/),
       evaluate(pages[1], 'x=22;{$Version,x^2}', /Woxi.*484/),
       evaluate(pages[2], 'x=33;{$Version,x^2}', /Symja.*1089/),
     ]);
     await select(pages[0], 'Start new · Woxi');
-    await expect(button(pages[0])).toHaveText(/^Woxi [a-f0-9]+$/, { timeout: 100_000 });
+    await expect(session(pages[0])).toHaveText(/^Woxi [a-f0-9]+$/, { timeout: 100_000 });
     await expect(pages[0].locator('.cin .cm-content').first()).toHaveText('x=11;{$Version,x^2}');
     await evaluate(pages[0], 'ValueQ[x]', 'False');
     await evaluate(pages[1], 'x', '22');
     await evaluate(pages[2], 'x', '33');
     await submit(pages[1], 'Pause[18];122');
-    await expect(button(pages[1])).toContainText('Busy');
+    await expect(session(pages[1])).toContainText('Busy');
     await select(pages[0], 'Connect · ' + original);
-    await expect(button(pages[0])).toHaveText(original);
+    await expect(session(pages[0])).toHaveText(original);
     await evaluate(pages[0], 'x', '11');
-    await expect(button(pages[1])).toContainText('Busy', { timeout: 1000 });
+    await expect(session(pages[1])).toContainText('Busy', { timeout: 1000 });
     await expect(pages[1].locator('.cout').first()).toHaveText('122', { timeout: 25_000 });
     await select(pages[0], 'Connect · ' + shared);
-    await expect(button(pages[0])).toHaveText(shared);
+    await expect(session(pages[0])).toHaveText(shared);
     await evaluate(pages[0], 'x', '22');
     await select(pages[2], 'Restart evaluator…');
     await pages[2].getByText('Continue', { exact: true }).click();
-    await expect(button(pages[2])).toHaveText(/^Symja [a-f0-9]+$/, { timeout: 100_000 });
+    await expect(session(pages[2])).toHaveText(/^Symja [a-f0-9]+$/, { timeout: 100_000 });
     await evaluate(pages[2], 'x', 'x');
     await evaluate(pages[1], 'x', '22');
     const preferences = join(hostedURL ? process.env.WLJS_LAUNCHER_DATA : folder, running.host, 'evaluator-preferences.json');
