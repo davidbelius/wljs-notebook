@@ -7,7 +7,7 @@ function acceptsWebSocket(port) {
     const expected = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     const probe = request({
       host: '127.0.0.1', port, path: '/', agent: false,
-      headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': key },
+      headers: { Host: 'localhost', Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': key },
     });
     probe.on('upgrade', (response, socket) => {
       resolve(response.statusCode === 101 && response.headers['sec-websocket-accept'] === expected);
@@ -15,7 +15,7 @@ function acceptsWebSocket(port) {
     });
     probe.on('response', response => { response.destroy(); resolve(false); });
     probe.on('error', () => resolve(false));
-    const deadline = setTimeout(() => probe.destroy(new Error('WebSocket probe timed out')), 1500);
+    const deadline = setTimeout(() => probe.destroy(new Error('WebSocket probe timed out')), 5000);
     probe.once('close', () => clearTimeout(deadline));
     probe.end();
   });

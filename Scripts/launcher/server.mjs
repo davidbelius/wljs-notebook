@@ -124,7 +124,7 @@ async function start(host, evaluator, paths, returnPath) {
           ...(hosted ? { websocketPorts } : {}) };
         return;
       }
-      await sleep(300);
+      await sleep(hosted ? 1000 : 300);
     }
     if (id === attempt) throw new Error(run.exited ? 'WLJS exited during startup.' : 'WLJS startup timed out.');
     await stop();
