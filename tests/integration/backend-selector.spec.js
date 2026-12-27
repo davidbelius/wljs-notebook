@@ -25,7 +25,13 @@ test('select engines in the browser and keep a saved notebook across switches', 
       origin, certPath: process.env.WLJS_SELECTOR_TEST_CERT, keyPath: process.env.WLJS_SELECTOR_TEST_KEY,
     })),
   }) : null;
-  if (context) page = await context.newPage();
+  if (context) {
+    context.on('page', opened => {
+      opened.on('pageerror', error => console.error(opened.url(), error.stack));
+      opened.on('websocket', ws => ws.on('socketerror', error => console.error(ws.url(), error)));
+    });
+    page = await context.newPage();
+  }
   test.setTimeout(1_800_000);
   const folder = await mkdtemp(join(tmpdir(), 'wljs-selector-'));
   const file = join(folder, hostedURL ? 'Ränta + 50%.wln' : 'notebook.wln');
