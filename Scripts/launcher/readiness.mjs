@@ -24,6 +24,6 @@ function acceptsWebSocket(port) {
 export async function ready(url, websocketPorts) {
   if (!(await Promise.all(websocketPorts.map(acceptsWebSocket))).every(Boolean)) return false;
   return fetch(url, {
-    signal: AbortSignal.timeout(1500), headers: { Connection: 'keep-alive' },
+    signal: AbortSignal.timeout(5000), headers: { Connection: 'keep-alive' },
   }).then(response => { void response.body?.cancel(); return response.ok; }, () => false);
 }
