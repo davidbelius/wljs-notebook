@@ -117,7 +117,7 @@ form.addEventListener('submit', async event => {
   if (busy || !active || get('start').disabled) return;
   if (active?.url && !confirm('Switching restarts WLJS and clears live kernel definitions. Save all open notebooks before continuing. Continue only after saving.')) return;
   const evaluator = chosen === 'woxi' || get('evaluator').value === 'host' ? chosen : 'woxi';
-  prefs = { host: chosen, evaluator: get('evaluator').value, ...(hosted ? {} : { paths: paths() }) };
+  prefs = { host: chosen, evaluator: chosen === 'woxi' ? 'host' : get('evaluator').value, ...(hosted ? {} : { paths: paths() }) };
   busy = true;
   update();
   try {

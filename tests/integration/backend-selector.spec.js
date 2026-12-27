@@ -60,11 +60,11 @@ test('select engines in the browser and keep a saved notebook across switches', 
       const [host, evaluator = host] = backend.split('+');
       const picker = notebook;
       await picker.locator('input[value="' + host + '"]').check({ timeout: 65000 });
-      if (host !== evaluator) {
+      if (await picker.locator('details').getAttribute('open') === null) {
         await picker.getByText('Advanced settings').click();
-        await picker.getByLabel('Cell evaluator').selectOption(evaluator);
-      } else if (await picker.locator('details').getAttribute('open') !== null) {
-        await picker.getByLabel('Cell evaluator').selectOption('host');
+      }
+      if (host !== 'woxi') {
+        await picker.getByLabel('Cell evaluator').selectOption(host === evaluator ? 'host' : evaluator);
       }
       if (index > 0) {
         picker.once('dialog', dialog => dialog.dismiss());

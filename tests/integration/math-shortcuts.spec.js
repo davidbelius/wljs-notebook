@@ -39,7 +39,13 @@ test('editor setting controls the shortcut preference', async ({ page, input }) 
   try {
     await checkbox.setChecked(!initial);
     await expect.poll(async () => {
-      await page.goto(notebook);
+      try {
+        await page.goto(notebook);
+      } catch (error) {
+        // A settings broadcast can navigate this page during the test reload.
+        if (!String(error).includes('ERR_ABORTED')) throw error;
+        return undefined;
+      }
       return page.evaluate(() => window.wljsAlternativeMathShortcuts);
     }, { timeout: 15000 }).toBe(!initial);
   } finally {
@@ -47,7 +53,13 @@ test('editor setting controls the shortcut preference', async ({ page, input }) 
     await settings.waitForTimeout(400);
     await checkbox.setChecked(initial);
     await expect.poll(async () => {
-      await page.goto(notebook);
+      try {
+        await page.goto(notebook);
+      } catch (error) {
+        // A settings broadcast can navigate this page during the test reload.
+        if (!String(error).includes('ERR_ABORTED')) throw error;
+        return undefined;
+      }
       return page.evaluate(() => window.wljsAlternativeMathShortcuts);
     }, { timeout: 15000 }).toBe(initial);
     await settings.close();

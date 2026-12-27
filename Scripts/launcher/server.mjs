@@ -116,7 +116,7 @@ async function start(host, evaluator, paths, returnPath) {
       run.exited = true;
       done();
     }));
-    const websocketPorts = hosted ? (evaluator === 'woxi' ? [options.ws] : [options.ws, options.ws2]) : [];
+    const websocketPorts = hosted ? (host === 'woxi' ? [options.ws] : [options.ws, options.ws2]) : [];
     const deadline = Date.now() + timeout;
     while (!run.exited && Date.now() < deadline && id === attempt) {
       if (run.ready && await ready(internal, websocketPorts) && id === attempt && !run.exited) {
