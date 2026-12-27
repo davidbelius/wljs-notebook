@@ -22,8 +22,10 @@ function acceptsWebSocket(port) {
 }
 
 export async function ready(url, websocketPorts) {
-  if (!(await Promise.all(websocketPorts.map(acceptsWebSocket))).every(Boolean)) return false;
-  return fetch(url, {
+  // Some Wolfram hosts process pending upgrades only after HTTP activity.
+  const probes = websocketPorts.map(acceptsWebSocket);
+  probes.push(fetch(url, {
     signal: AbortSignal.timeout(5000), headers: { Connection: 'keep-alive' },
-  }).then(response => { void response.body?.cancel(); return response.ok; }, () => false);
+  }).then(response => { void response.body?.cancel(); return response.ok; }, () => false));
+  return (await Promise.all(probes)).every(Boolean);
 }

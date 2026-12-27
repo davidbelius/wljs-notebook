@@ -74,3 +74,31 @@ if (process.argv.includes('-code') || process.argv.includes('--version') || proc
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('checks HTTP even when a WebSocket upgrade is waiting for HTTP activity', async () => {
+  const { ready } = await import('../../Scripts/launcher/readiness.mjs');
+  const { createServer } = await import('node:http');
+  const { createHash } = await import('node:crypto');
+  let release;
+  const httpSeen = new Promise(resolve => { release = resolve; });
+  const server = createServer((request, response) => {
+    release();
+    response.end('ready');
+  });
+  server.on('upgrade', async (request, socket) => {
+    await httpSeen;
+    const key = request.headers['sec-websocket-key'];
+    const accept = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  try {
+    assert.equal(await ready('http://127.0.0.1:' + port, [port]), true);
+    server.removeAllListeners('upgrade');
+    assert.equal(await ready('http://127.0.0.1:' + port, [port]), false);
+  } finally {
+    server.close();
+  }
+});
