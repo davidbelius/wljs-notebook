@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createServer as tcpServer } from 'node:net';
+import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -23,6 +24,7 @@ let state = { phase: 'stopped' };
 let current;
 let operation = false;
 let attempt = 0;
+const instance = randomUUID();
 let inventory = new Map();
 let discovery;
 function discoverHosted() {
@@ -70,9 +72,10 @@ async function stop() {
 
 async function start(host, evaluator, paths, returnPath) {
   const id = ++attempt;
+  const previous = state;
   let replaced = false;
   operation = true;
-  state = { ...state, phase: 'starting', error: undefined, attempt: id };
+  state = { ...state, phase: previous.url ? 'switching' : 'starting', error: undefined, attempt: id };
   try {
     const selected = await inspect(host, paths[host], hosted);
     const worker = evaluator === 'woxi' && host !== 'woxi' ? await inspect('woxi', paths.woxi, hosted) : selected;
@@ -106,6 +109,8 @@ async function start(host, evaluator, paths, returnPath) {
     child.on('error', error => { run.log += '\n' + error.message; });
     run.closed = new Promise(done => child.once('close', (code, signal) => {
       if (current === run && state.phase === 'running') {
+        signalGroup(run, 'SIGKILL');
+        current = undefined;
         state = { phase: 'failed', error: 'WLJS exited (' + (signal || code) + ').', log: run.log, attempt: id };
       }
       run.exited = true;
@@ -127,11 +132,14 @@ async function start(host, evaluator, paths, returnPath) {
     if (hosted) console.error(error);
     const log = replaced ? current?.log : '';
     if (replaced) await stop();
-    if (id === attempt) state = { ...(replaced ? {} : state), phase: 'failed', error: hosted ? 'Backend startup failed. Check the service journal.' : error.message, log, attempt: id };
+    if (id === attempt) state = {
+      ...(!replaced && current && !current.exited && previous.url ? previous : { phase: 'failed' }),
+      error: hosted ? 'Backend startup failed. Check the service journal.' : error.message, log, attempt: id,
+    };
   } finally {
     operation = false;
     if (id !== attempt) state = current && !current.exited && state.url ?
-      { ...state, phase: 'running', attempt } : { phase: 'stopped', attempt };
+      { ...previous, phase: 'running', attempt } : { phase: 'stopped', attempt };
   }
 }
 
@@ -178,6 +186,8 @@ const server = createServer(async (request, response) => {
       const log = state.log || (operation || requestURL.searchParams.get('log') === '1' ? current?.log : undefined);
       const status = { ...state, busy: operation, log: hosted ? undefined : log };
       if (hosted) {
+        status.instance = instance;
+        status.attempt = attempt;
         status.state = state.phase === 'stopped' ? 'idle' : state.phase;
         status.available = [...inventory].filter(([, details]) => !details.error).map(([id]) => id);
       }
@@ -208,12 +218,18 @@ const server = createServer(async (request, response) => {
       return json(response, 200, Object.fromEntries(results));
     }
     if (route === '/api/cancel' && operation) {
+      if (hosted && (body.instance !== instance || body.attempt !== attempt)) {
+        return json(response, 409, { error: 'The backend request has changed.' });
+      }
       ++attempt;
       state = { ...state, phase: 'stopping' };
       return json(response, 202, { attempt });
     }
     if (route !== '/api/start') return json(response, 404, { error: 'Unknown action' });
     if (operation) return json(response, 409, { error: 'A backend change is already in progress' });
+    if (hosted && (body.instance !== instance || body.attempt !== (state.attempt ?? 0))) {
+      return json(response, 409, { error: 'The backend has changed. Review the current session and try again.' });
+    }
     const { host, evaluator } = body;
     launchArgs(host, evaluator, {}, '');
     const returnPath = typeof body.returnPath === 'string' && /^\/(?![\/\\])[^\r\n\\]*$/.test(body.returnPath) ? body.returnPath : '/';

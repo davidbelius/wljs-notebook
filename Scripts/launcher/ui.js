@@ -46,7 +46,7 @@ function update() {
   get('start').textContent = active?.url ? 'Switch backend' : 'Start WLJS';
   get('refresh').disabled = busy || discovering;
   get('choices').disabled = busy;
-  get('cancel').hidden = !busy;
+  get('cancel').hidden = !busy || (hosted && pending !== active?.attempt);
   get('return').hidden = !active?.url;
   if (active?.returnURL) get('return').href = active.returnURL;
 }
@@ -97,7 +97,7 @@ async function refresh() {
       location.assign(active.destination);
       return;
     }
-    get('status').textContent = busy ? (active.phase === 'starting' ? 'Starting WLJS…' : 'Stopping startup…') :
+    get('status').textContent = busy ? (({ starting: 'Starting WLJS…', switching: 'Switching backend…' })[active.phase] || 'Stopping startup…') :
       active.error || (active.url ? 'Running with ' + labels[active.host] + (active.host === active.evaluator ? '' : ' and a Woxi evaluator') : '');
     get('log').textContent = active.log || '';
     get('log').hidden = !active.log || (!busy && active.phase === 'running');
@@ -109,19 +109,19 @@ async function refresh() {
 get('refresh').addEventListener('click', discover);
 get('evaluator').addEventListener('change', update);
 get('cancel').addEventListener('click', async () => {
-  try { await api('cancel', {}); pending = undefined; await refresh(); }
+  try { await api('cancel', hosted ? { instance: active.instance, attempt: pending } : {}); pending = undefined; await refresh(); }
   catch (error) { get('status').textContent = error.message; }
 });
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  if (busy || get('start').disabled) return;
+  if (busy || !active || get('start').disabled) return;
   if (active?.url && !confirm('Switching restarts WLJS and clears live kernel definitions. Save all open notebooks before continuing. Continue only after saving.')) return;
   const evaluator = chosen === 'woxi' || get('evaluator').value === 'host' ? chosen : 'woxi';
   prefs = { host: chosen, evaluator: get('evaluator').value, ...(hosted ? {} : { paths: paths() }) };
   busy = true;
   update();
   try {
-    ({ attempt: pending } = await api('start', { ...prefs, evaluator, returnPath }));
+    ({ attempt: pending } = await api('start', { ...prefs, evaluator, returnPath, ...(hosted ? { instance: active.instance, attempt: active.attempt } : {}) }));
     await refresh();
   } catch (error) {
     busy = false;
