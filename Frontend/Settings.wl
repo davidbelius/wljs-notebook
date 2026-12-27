@@ -20,7 +20,11 @@ storeConfiguration[c_Association] := With[{},
 ];
 
 initialize[conf_, OptionsPattern[] ] := With[{default = OptionValue["Defaults"], loaded = loadConfiguration}, 
-    conf = Join[default, (If[MissingQ[#], <||>, #]& ) @ loaded];
+    conf = Join[
+        default,
+        If[StringQ[Lookup[System`$Env, "launcherOrigin", False]], <|"AlternativeMathShortcuts" -> True|>, <||>],
+        If[MissingQ[loaded], <||>, loaded]
+    ];
     If[conf =!= loaded,
         storeConfiguration[conf]
     ]
