@@ -42,7 +42,7 @@ export async function inspect(id, override = '', hosted = null) {
     let stdout;
     if (id === 'wolfram') {
       try {
-        ({ stdout } = await execute(executable, engine.probe, { ...options, timeout: 10000 }));
+        ({ stdout } = await execute(executable, engine.probe, { ...options, timeout: hosted ? 40000 : 10000 }));
       } catch (error) {
         if (hosted) throw error;
         // WolframScript can find the engine but time out during kernel startup.
