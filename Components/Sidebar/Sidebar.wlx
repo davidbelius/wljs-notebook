@@ -207,6 +207,21 @@ With[{
   ,
     <WebUIEventListener Type={"click"} Id={Button2Id} Event={Button2Id} />
   ,
+    <label class="wljs-show-hidden flex items-center gap-x-1 px-4 py-1 text-xs text-gray-700 dark:text-gray-400" style="-webkit-app-region:no-drag">
+      <input type="checkbox" autocomplete="off"/>Show hidden
+    </label>
+  ,
+    <script type="module">
+      const checkbox = document.querySelector('#sidebar .wljs-show-hidden input');
+      const preference = 'wljs.sidebar.showHidden';
+      try {
+        checkbox.checked = sessionStorage.getItem(preference) === 'true';
+        checkbox.addEventListener('change', () => sessionStorage.setItem(preference, String(checkbox.checked)));
+      } catch {
+        // The checkbox also works when browser storage is disabled.
+      }
+    </script>
+  ,
     <WebUIRefresh Event={SidebarId} UId={DropZone} Class={"flex grow flex-col gap-y-5 overflow-y-auto px-4 sc-b"} Style={"-webkit-app-region:none"}>
       <Sidebar Id={navId} ElectronQ={electronQ} Port={Secret} RawPath={RawPath} Icons={Icons} Parameters={Parameters} Secret={"blackhole"} Path={Path} />
     </WebUIRefresh>

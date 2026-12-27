@@ -509,6 +509,10 @@ input::selection {
     background: rgb(240, 240, 240);
 }
 
+#sidebar:not(:has(.wljs-show-hidden input:checked)) .wljs-dot-entry {
+  display: none;
+}
+
 .wljs-backend-bar,
 .wljs-notebook-picker {
   display: flex;

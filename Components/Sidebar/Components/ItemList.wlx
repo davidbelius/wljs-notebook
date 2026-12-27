@@ -23,12 +23,14 @@ Component[OptionsPattern[]] := With[{
 
   With[{
     Ul = Table[
-      If[DirectoryQ[i],  
+      With[{RowClass = If[StringStartsQ[FileNameTake[i], "."], "list-none wljs-dot-entry", "list-none"]},
+        If[DirectoryQ[i],
 
-        <li class="list-none"><Dir ElectronQ={electronQ} Icons={Icons} Port={Port} Parameters={Parameters} ListComponent={Component} Level={Level+1} File={i} Selected={SameQ[Current, i]}/></li>,
-        <li class="list-none"><Fl  ElectronQ={electronQ} Icons={Icons} Port={Port} Parameters={Parameters} File={i} Selected={SameQ[Current, i]}/></li>
+          <li class="{RowClass}"><Dir ElectronQ={electronQ} Icons={Icons} Port={Port} Parameters={Parameters} ListComponent={Component} Level={Level+1} File={i} Selected={SameQ[Current, i]}/></li>,
+          <li class="{RowClass}"><Fl  ElectronQ={electronQ} Icons={Icons} Port={Port} Parameters={Parameters} File={i} Selected={SameQ[Current, i]}/></li>
+        ]
       ]
-    , {i, SortBy[Select[FileNames["*", Path], !StringMatchQ[#, ___~~".DS_Store"]&], Not@*DirectoryQ]}],
+    , {i, SortBy[FileNames["*", Path], Not@*DirectoryQ]}],
 
     Extra =   
      With[{
