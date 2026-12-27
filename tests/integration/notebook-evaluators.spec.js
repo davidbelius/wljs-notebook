@@ -6,12 +6,12 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const hostedURL = process.env.WLJS_SELECTOR_TEST_URL;
-if (hostedURL) test.use({
+if (hostedURL) test.use({ contextOptions: {
   ignoreHTTPSErrors: true,
   clientCertificates: [hostedURL, process.env.WLJS_SELECTOR_TEST_NOTEBOOK_ORIGIN].map(origin => ({
     origin, certPath: process.env.WLJS_SELECTOR_TEST_CERT, keyPath: process.env.WLJS_SELECTOR_TEST_KEY,
   })),
-});
+} });
 
 test.skip(!process.env.WLJS_TEST_NOTEBOOK_EVALUATORS, 'Requires Wolfram, Woxi and Symja executables');
 
@@ -28,15 +28,19 @@ test('three notebooks use independent evaluator sessions in the same WLJS server
     url = hostedURL || (await once(launcher.stdout, 'data'))[0].toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     const files = ['a', 'b', 'c'].map(id => join(folder, id + '.wln'));
     await Promise.all(files.map(file => copyFile(join(__dirname, 'notebook.wln'), file)));
-    const status = () => context.request.get(url + '/api/status?log=1').then(result => result.json());
+    const api = await context.newPage();
+    await api.goto(url + '/api/status');
+    const status = () => api.evaluate(() => fetch('/api/status').then(result => result.json()));
     const { instance, attempt, phase } = await status();
     expect(phase).toBe('stopped');
-    const launch = await context.request.post(url + '/api/start', {
-      headers: { Origin: url },
-      data: { instance, attempt, host: process.env.WLJS_TEST_EVALUATOR_HOST || 'symja',
-        evaluator: 'woxi', returnPath: '/folder/' + encodeURIComponent(files[0]) },
-    });
-    expect(launch.ok()).toBeTruthy();
+    const launch = await api.evaluate(async data => {
+      const response = await fetch('/api/start', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+      });
+      return response.status;
+    }, { instance, attempt, host: process.env.WLJS_TEST_EVALUATOR_HOST || 'symja',
+      evaluator: 'woxi', returnPath: '/folder/' + encodeURIComponent(files[0]) });
+    expect(launch).toBe(202);
     await expect.poll(async () => (await status()).phase, { timeout: 620_000 }).toBe('running');
     const running = await status();
     if (hostedURL) expect(running.websocketPorts).toEqual([4001]);
@@ -103,9 +107,6 @@ test('three notebooks use independent evaluator sessions in the same WLJS server
     await evaluate(pages[2], '{$Version, 17*23}', /Symja.*391/);
     expect((await status()).attempt).toBe(running.attempt);
     expect(pages.map(p => new URL(p.url()).origin)).toEqual([base, base, base]);
-  } catch (error) {
-    if (url) console.error(await context.request.get(url + '/api/status?log=1').then(result => result.text()).catch(() => ''));
-    throw error;
   } finally {
     launcher?.kill('SIGTERM');
     await closed;

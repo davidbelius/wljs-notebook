@@ -77,8 +77,8 @@ test('select engines in the browser and keep a saved notebook across switches', 
       const input = picker.locator('.cin .cm-content').first();
       const output = picker.locator('.cout').first();
       // The HTML server can be ready minutes before a linked kernel.
-      await expect(picker.locator('[id^="state-"][style*="74, 222, 128"], [id^="state-"][style*="74 222 128"]').first())
-        .toBeAttached({ timeout: 150000 });
+      const labels = { wolfram: 'Wolfram Engine', symja: 'Symja', woxi: 'Woxi' };
+      await expect(picker.getByTitle('Notebook evaluator')).toHaveText(labels[evaluator], { timeout: 150000 });
       async function evaluate(code) {
         await input.click({ timeout: 45000 });
         await picker.keyboard.press('ControlOrMeta+a');
