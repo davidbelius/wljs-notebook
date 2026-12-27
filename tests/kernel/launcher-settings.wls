@@ -1,0 +1,20 @@
+(* Run from the WLJS root with a disposable settings path as the last argument. *)
+path = Last[$ScriptCommandLine];
+Internal`SymjaQ = StringStartsQ[ToString[$Version], "Symja"];
+CoffeeLiqueur`Notebook`AppExtensions`AppConfig = path;
+Get[FileNameJoin[{Directory[], "Frontend", "Settings.wl"}]];
+check[ok_, label_] := If[!TrueQ[ok], Print["FAIL: ", label]; Exit[1]];
+saveCheck = CoffeeLiqueur`Notebook`SettingsUtils`storeConfiguration;
+prefs = <||>;
+System`$Env = <|"launcherOrigin" -> "https://selector.example"|>;
+saveCheck[<|"Other" -> "keep"|>];
+CoffeeLiqueur`Notebook`SettingsUtils`initialize[prefs];
+check[prefs["AlternativeMathShortcuts"] === True && prefs["Other"] === "keep", "hosted default"];
+saveCheck[<|"AlternativeMathShortcuts" -> False, "Other" -> "keep"|>];
+CoffeeLiqueur`Notebook`SettingsUtils`initialize[prefs];
+check[prefs["AlternativeMathShortcuts"] === False && prefs["Other"] === "keep", "explicit choice"];
+System`$Env = <||>;
+saveCheck[<|"Other" -> "keep"|>];
+CoffeeLiqueur`Notebook`SettingsUtils`initialize[prefs];
+check[!KeyExistsQ[prefs, "AlternativeMathShortcuts"], "standalone default"];
+Print["Launcher settings passed"];
