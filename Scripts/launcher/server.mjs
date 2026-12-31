@@ -110,17 +110,24 @@ async function start(host, evaluator, paths, returnPath) {
       try { rmSync(mailboxes, { recursive: true, force: true }); }
       catch (error) { console.warn('Cannot remove evaluator mailboxes', error); }
     };
+    const direct = host === 'wolfram' && evaluator === 'wolfram' && selected.kernel;
     let child;
     try {
-      child = spawn(selected.executable, args, { cwd: root,
-        env: { ...selected.env, WLJS_EVALUATOR_TEMP: mailboxes },
-        stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+      const env = { ...selected.env, WLJS_EVALUATOR_TEMP: mailboxes };
+      if (direct) env.WLJS_START_OPTIONS = JSON.stringify(args.slice(2));
+      child = spawn(direct || selected.executable, direct ? ['-noprompt'] : args, { cwd: root, env,
+        stdio: [direct ? 'pipe' : 'ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+      if (direct) {
+        // Leave stdin open. At its prompt the kernel dispatches asynchronous events.
+        child.stdin.on('error', () => signalGroup({ child }, 'SIGTERM'));
+        child.stdin.write('Internal`WLJSDirect = True; Get["Scripts/start.wls"];\n');
+      }
     } catch (error) {
       cleanup();
       throw error;
     }
     child.once('close', cleanup);
-    const run = { child, log: '', ready: false };
+    const run = { child, log: '', ready: false, linked: !direct };
     current = run;
     const marker = '<<<IPC>>>["runningAt",["' + loopback + '",' + options.http + ']]';
     for (const stream of [child.stdout, child.stderr]) {
@@ -128,6 +135,7 @@ async function start(host, evaluator, paths, returnPath) {
         if (hosted) process.stderr.write(chunk);
         run.log = (run.log + chunk).slice(-12000);
         run.ready ||= run.log.includes(marker);
+        run.linked ||= run.log.includes('<<<IPC>>>["evaluatorReady",[true]]');
       });
     }
     child.on('error', error => { run.log += '\n' + error.message; });
@@ -143,7 +151,7 @@ async function start(host, evaluator, paths, returnPath) {
     const websocketPorts = hosted ? (evaluator === 'woxi' ? [options.ws] : [options.ws, options.ws2]) : [];
     const deadline = Date.now() + timeout;
     while (!run.exited && Date.now() < deadline && id === attempt) {
-      if (run.ready && await ready(internal, websocketPorts) && id === attempt && !run.exited) {
+      if (run.ready && run.linked && await ready(internal, websocketPorts) && id === attempt && !run.exited) {
         state = { phase: 'running', host, evaluator, url, destination: destination(url, returnPath), attempt: id,
           ...(hosted ? { websocketPorts } : {}) };
         return;

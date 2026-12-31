@@ -505,6 +505,18 @@ PauseAsync[n_Real | n_Integer] := With[{p = Promise[]},
 
 
 
+(* A direct Wolfram host sleeps at the prompt. Schedule a pass only while
+   there are queued tasks. Script hosts continue to drive the queue manually. *)
+schedulePass[] := If[TrueQ[Internal`WLJSDirect] && !TrueQ[passPending],
+    passPending = True;
+    SessionSubmit[ScheduledTask[
+        passPending = False;
+        MicrotasksRun[];
+        If[Length[tasks] > 0, schedulePass[]],
+        {0.01, 1}
+    ]];
+];
+
 MicrotasksRun[] := Module[{},
     If[!microtasksQ, Return[] ];
     If[Keys[tasks] === {}, microtasksQ = False,
@@ -518,6 +530,7 @@ MicrotasksRun[] := Module[{},
 MicrotaskSubmit[expr_, OptionsPattern[] ] := With[{uid = CreateUUID[] },
     tasks[ uid ] = <|"Expr" :> expr, "Continuous" -> OptionValue["Continuous"]|>;
     microtasksQ = True;
+    schedulePass[];
     Microtask[uid]
 ]
 

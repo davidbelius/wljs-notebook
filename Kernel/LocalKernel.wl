@@ -38,6 +38,60 @@ CreateUType[LocalKernelObject, GenericKernel`Kernel, {"RootDirectory"->Directory
 $LocalKernelType = LocalKernelObject;
 LocalKernel[opts___] := $LocalKernelType[opts]
 
+(* Link readiness notifications are one-shot. Drain a bounded batch and
+   re-arm on the same link. A replacement kernel owns different links. *)
+watchLink[k_, key_, process_] := Module[{link = k[key], state},
+    state["Active"] = True;
+    armReader[link, state, process];
+    Function[Null,
+        state["Active"] = False;
+        If[Head[state["Task"]] === AsynchronousTaskObject,
+            Quiet[RemoveAsynchronousTask[state["Task"]]]
+        ]
+    ]
+]
+
+armReader[link_, state_, process_] := If[TrueQ[state["Active"]],
+    (* LinkRead can prefetch packets. Yield between batches when the data
+       is already buffered and no further notification is expected. *)
+    Which[
+        TrueQ[LinkReadyQ[link]], SetTimeout[dispatchPackets[link, state, process], 1],
+        TrueQ[state["Polling"]], SetTimeout[dispatchPackets[link, state, process], 10],
+        True,
+            state["Task"] = Quiet[Internal`CreateAsynchronousTask[
+                MathLink`CreateAsynchronousLinkReadTask, {link},
+                Function[{id, event, data},
+                    If[event === "DataReady", dispatchPackets[link, state, process]]
+                ]
+            ]];
+            (* Older runtimes may lack the internal readiness task. *)
+            If[Head[state["Task"]] =!= AsynchronousTaskObject,
+                state["Polling"] = True;
+                SetTimeout[dispatchPackets[link, state, process], 10]
+            ]
+    ]
+]
+
+dispatchPackets[link_, state_, process_] := If[TrueQ[state["Active"]],
+    Internal`WithLocalSettings[Null,
+        With[{deadline = SessionTime[] + 0.002},
+            While[TrueQ[state["Active"]] && SessionTime[] < deadline && TrueQ[LinkReadyQ[link]],
+                With[{packet = LinkRead[link]},
+                    If[packet === $Failed, state["Active"] = False; Break[]];
+                    process[packet]
+                ]
+            ]
+        ],
+        armReader[link, state, process]
+    ]
+]
+
+stopReaders[k_] := If[TrueQ[Internal`WLJSDirect],
+    Scan[If[Head[#] === Function, #[]] &, {k["PrimaryReader"], k["SecondaryReader"]}]
+]
+
+flush[link_] := If[TrueQ[Internal`WLJSDirect], LinkFlush[link]]
+
 heartBeat[k_] := Module[{ok = True, orig}, With[{secret = CreateUUID[]},
     EventHandler[secret, {_ -> Function[Null, ok = True]}];
     (* just ping-pong every 8 seconds to check if the link is alive *)
@@ -59,6 +113,8 @@ heartBeat[k_] := Module[{ok = True, orig}, With[{secret = CreateUUID[]},
             k["Dead"] = True;
             
             TaskRemove[k["HeartBeat"]];
+        ,
+            flush[k["Link"]]
         ];
     , 8000]
 ] ]
@@ -194,6 +250,10 @@ generateConnectFunction[o_LocalKernelObject] := With[{
             Echo["[Kernel/LocalKernel] Failed to establish the secondary local-kernel link."];
             LinkClose[k["Link"] ];
         ,
+            If[TrueQ[Internal`WLJSDirect],
+                o["SecondaryReader"] = watchLink[o, "SecondaryLink",
+                    Function[packet, Echo[packet, "[Kernel/LocalKernel] Flushed secondary-link packet: "]]]
+            ];
             o["ReadyQ"] = True;
             TaskRemove[o["WatchDog"] ];
             o["HeartBeat"] = heartBeat[o];
@@ -213,6 +273,7 @@ generateConnectFunction[o_LocalKernelObject] := With[{
 restart[k_LocalKernelObject] := With[{},
     k["InitList"] = {};
 
+    stopReaders[k];
     LinkClose[k["Link"] ];
     LinkClose[k["SecondaryLink"] ];
     TaskRemove[k["HeartBeat"] ];
@@ -237,6 +298,7 @@ SetAttributes[setProp, HoldFirst];
 
 unlink[k_LocalKernelObject] := With[{},
     k["InitList"] = {};
+    stopReaders[k];
     LinkClose[k["Link"] ];
     LinkClose[k["SecondaryLink"] ];
     TaskRemove[k["HeartBeat"] ];
@@ -345,18 +407,20 @@ start[k_LocalKernelObject] := Module[{link},
                 any_ :> (Echo[any, "[Kernel/LocalKernel] Unhandled secondary-link packet: "]&)
             }];
 
-            k["PrintTask"] = MicrotaskSubmit[
-                (* Limit the time spent starting more primary reads so the secondary link gets a turn. *)
-                With[{deadline = SessionTime[] + 0.002},
-                    While[SessionTime[] < deadline && TrueQ[LinkReadyQ[kernel["Link"]]],
-                        With[{packet = LinkRead[kernel["Link"]]},
-                            If[packet === $Failed, Break[]];
-                            EventFire[kernel["StandardOutput"], packet, kernel];
+            If[!TrueQ[Internal`WLJSDirect],
+                k["PrintTask"] = MicrotaskSubmit[
+                    (* Limit the time spent starting more primary reads so the secondary link gets a turn. *)
+                    With[{deadline = SessionTime[] + 0.002},
+                        While[SessionTime[] < deadline && TrueQ[LinkReadyQ[kernel["Link"]]],
+                            With[{packet = LinkRead[kernel["Link"]]},
+                                If[packet === $Failed, Break[]];
+                                EventFire[kernel["StandardOutput"], packet, kernel];
+                            ]
                         ]
-                    ]
-                ];
-                If[LinkReadyQ[kernel["SecondaryLink"] ], Echo[LinkRead[kernel["SecondaryLink"] ], "[Kernel/LocalKernel] Flushed secondary-link packet: "] (* just flush the buffer *) ] // Quiet;
-            , "Continuous" -> True];
+                    ];
+                    If[LinkReadyQ[kernel["SecondaryLink"] ], Echo[LinkRead[kernel["SecondaryLink"] ], "[Kernel/LocalKernel] Flushed secondary-link packet: "] (* just flush the buffer *) ] // Quiet;
+                , "Continuous" -> True];
+            ];
         ];
     ] ];
 
@@ -364,6 +428,11 @@ start[k_LocalKernelObject] := Module[{link},
 
 
     LinkWrite[link, generateConnectFunction[ k ]  ];
+    If[TrueQ[Internal`WLJSDirect],
+        LinkFlush[link];
+        k["PrimaryReader"] = watchLink[k, "Link",
+            Function[packet, EventFire[k["StandardOutput"], packet, k]]]
+    ];
 
     k["WatchDog"] = SetTimeout[ checkState[k], 32 * 1000];
     k
@@ -375,11 +444,13 @@ checkState[k_LocalKernelObject] := Module[{},
 ]
 
 LocalKernelObject /: GenericKernel`SubmitTransaction[k_LocalKernelObject, t_] := With[{ev = t["Evaluator"], s = Transaction`Serialize[t]},
-    LinkWrite[k["Link"], EnterExpressionPacket[ Internal`Kernel`Apply[ ev, s ] ] // Unevaluated  ]
+    LinkWrite[k["Link"], EnterExpressionPacket[ Internal`Kernel`Apply[ ev, s ] ] // Unevaluated  ];
+    flush[k["Link"]]
 ]
 
 LocalKernelObject /: GenericKernel`SendAsync[k_LocalKernelObject, expr_] := With[{},
-    LinkWrite[k["SecondaryLink"],  expr // Unevaluated  ]
+    LinkWrite[k["SecondaryLink"],  expr // Unevaluated  ];
+    flush[k["SecondaryLink"]]
 ]
 
 
@@ -393,6 +464,7 @@ LocalKernelObject /: GenericKernel`Send[k_LocalKernelObject, expr_, OptionsPatte
                 Echo["[Kernel/LocalKernel] Initializing the local kernel for regular reuse."];
                 
                 LinkWrite[k["Link"], value];
+                flush[k["Link"]];
         ];    
     , 
         If[!MemberQ[k["InitList"], Hash[expr // Hold] ] ,
@@ -402,6 +474,7 @@ LocalKernelObject /: GenericKernel`Send[k_LocalKernelObject, expr_, OptionsPatte
             },
                 
                 LinkWrite[k["Link"], value];
+                flush[k["Link"]];
             ];
 
             k["InitList"] = Append[k["InitList"], Hash[expr // Hold] ];
@@ -421,7 +494,8 @@ LocalKernelObject /: GenericKernel`Restart[k_LocalKernelObject] := restart[k];
 LocalKernelObject /: GenericKernel`AbortEvaluation[k_LocalKernelObject] := With[{},
     LinkInterrupt[k["Link"], 3]; 
     Print["localkernel >> aborted"];
-    LinkWrite[k["Link"], Unevaluated[$Aborted] ];     
+    LinkWrite[k["Link"], Unevaluated[$Aborted] ];
+    flush[k["Link"]];
 ];
 
 End[]

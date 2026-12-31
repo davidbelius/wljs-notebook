@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -105,5 +105,68 @@ test('checks HTTP even when a WebSocket upgrade is waiting for HTTP activity', a
     assert.equal(await ready('http://127.0.0.1:' + port, [port]), false);
   } finally {
     server.close();
+  }
+});
+
+test('direct Wolfram startup keeps stdin open and waits for the evaluator', {
+  skip: process.platform !== 'linux', timeout: 20000,
+}, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'wljs direct '));
+  const bin = join(dir, 'Executables');
+  await mkdir(bin);
+  const kernel = join(bin, 'WolframKernel');
+  const script = join(dir, 'wolframscript');
+  await writeFile(script, `#!/usr/bin/env node
+if (process.argv[2] !== '-code') process.exit(1);
+console.log('mock version');
+console.log(${JSON.stringify(kernel)});
+`, { mode: 0o700 });
+  await writeFile(kernel, `#!/usr/bin/env node
+const args = JSON.parse(process.env.WLJS_START_OPTIONS);
+const port = Number(args[args.indexOf('http') + 1]);
+if (process.argv[2] !== '-noprompt' || args[args.indexOf('folder') + 1] !== process.env.WLJS_LAUNCHER_FOLDER) process.exit(2);
+process.stdin.on('end', () => process.exit(3));
+process.stdin.once('data', chunk => {
+  if (!String(chunk).includes('Get["Scripts/start.wls"]')) process.exit(4);
+  require('node:http').createServer((req, res) => res.end('ready')).listen(port, '127.0.0.1', () => {
+    console.log('<<<IPC>>>' + JSON.stringify(['runningAt', ['127.0.0.1', port]]));
+    const timer = setInterval(() => {
+      if (require('node:fs').existsSync(process.env.WLJS_LAUNCHER_DATA + '/release')) {
+        clearInterval(timer);
+        console.log('<<<IPC>>>["evaluatorReady",[true]]');
+      }
+    }, 20);
+  });
+});
+`, { mode: 0o700 });
+  const launcher = spawn(process.execPath, ['Scripts/launcher/server.mjs'], { env: { ...process.env,
+    WLJS_LAUNCHER_PORT: '0', WLJS_LAUNCHER_FOLDER: dir, WLJS_LAUNCHER_DATA: dir,
+    WLJS_WOLFRAM_EXECUTABLE: script, WLJS_WOLFRAM_DIRECT: '1' } });
+  const closed = once(launcher, 'close');
+  try {
+    const [line] = await once(launcher.stdout, 'data');
+    const url = String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+    const response = await fetch(url + '/api/start', { method: 'POST',
+      headers: { Origin: url, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ host: 'wolfram', evaluator: 'wolfram' }) });
+    assert.equal(response.status, 202);
+    async function waitFor(predicate) {
+      for (let i = 0; i < 100; ++i) {
+        const state = await fetch(url + '/api/status?log=1').then(r => r.json());
+        assert.notEqual(state.phase, 'failed', state.error);
+        if (predicate(state)) return state;
+        await sleep(50);
+      }
+      assert.fail('Launcher never reached expected state');
+    }
+    await waitFor(s => s.log?.includes('runningAt'));
+    await sleep(500);
+    assert.equal((await fetch(url + '/api/status').then(r => r.json())).phase, 'starting');
+    await writeFile(join(dir, 'release'), '');
+    await waitFor(s => s.phase === 'running');
+  } finally {
+    launcher.kill('SIGTERM');
+    await closed;
+    await rm(dir, { recursive: true, force: true });
   }
 });

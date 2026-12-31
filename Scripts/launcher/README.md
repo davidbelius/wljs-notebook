@@ -101,3 +101,23 @@ notebook responsiveness separately when evaluating a fix.
 
 Run `python3 -B tests/kernel/test_idle_cpu.py` to test accounting and the
 launcher lifecycle with synthetic processes, without Wolfram activation.
+
+### Direct Wolfram startup on Linux
+
+For a Wolfram server with the default Wolfram evaluator, the selector
+asks the configured WolframScript for its installation directory. When
+that installation has an executable `Executables/WolframKernel`, the
+launcher runs it directly. WolframScript is still used for discovery.
+The launcher keeps the kernel's input pipe open so it can wait at the
+prompt between socket events and WSTP link notifications. Startup waits
+for the linked evaluator to confirm initialization. Additional notebook
+evaluators still use their existing worker commands.
+
+Set `WLJS_WOLFRAM_DIRECT=0` in the launcher's environment before starting
+it to restore WolframScript startup and the 10 ms loop. This also lets
+you collect a comparison run with the same checkout. Other platforms,
+hybrid configurations and installations without a discoverable kernel
+use the script path. The direct path uses an internal Wolfram readiness
+task tested on Engine 14.3. If creating a task fails, the affected link
+falls back to scheduled checks. Extensions using continuous microtasks
+can still cause periodic wake-ups.

@@ -83,6 +83,9 @@ initializeLinkedKernel[parameters_, kernel_] := With[{
     
     Then[confirm, Function[Null,
         kernel["ContainerReadyQ"] = True;
+        If[TrueQ[Internal`WLJSDirect] && TrueQ[kernel["StartupSession"]],
+            CoffeeLiqueur`Notebook`Utils`ElectronIPCSend["evaluatorReady", True]
+        ];
     ]];
   ];
 ]

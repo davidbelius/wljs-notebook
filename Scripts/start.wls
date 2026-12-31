@@ -149,8 +149,12 @@ $Env = Join[<|
 
 (* Parse the complete argument list before assigning the shared environment. *)
 Get[FileNameJoin[{Directory[], "Scripts", "Options.wl"}]];
-If[Length[$ScriptCommandLine] > 1,
-  $Env = CoffeeLiqueur`Startup`ApplyOptions[$Env, Rest[$ScriptCommandLine]];
+startupArguments = If[TrueQ[Internal`WLJSDirect],
+  ImportString[Environment["WLJS_START_OPTIONS"], "RawJSON"],
+  If[Length[$ScriptCommandLine] > 0, Rest[$ScriptCommandLine], {}]
+];
+If[Length[startupArguments] > 0,
+  $Env = CoffeeLiqueur`Startup`ApplyOptions[$Env, startupArguments];
   If[$Env === $Failed, Exit[1]];
 ];
 
@@ -472,11 +476,10 @@ SetTimeout[
 (* if available *)
 ElectronIPCSend["runningAt", $Env["host"], $Env["http"] ];
 
-(* Main loop *)
-(* here it is reused for deferred micro tasks *)
-(* to free up the session event loop *)
-
-While[True,
-  MicrotasksRun[];
-  Pause[0.01];
+(* Direct kernels return to the prompt. Script hosts need an explicit event loop. *)
+If[!TrueQ[Internal`WLJSDirect],
+  While[True,
+    MicrotasksRun[];
+    Pause[0.01];
+  ]
 ];

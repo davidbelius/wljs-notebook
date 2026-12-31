@@ -48,10 +48,21 @@ export async function inspect(id, override = '', hosted = null) {
   try {
     const executable = await findExecutable(id, override, env, hosted);
     const options = { env, timeout: 45000, killSignal: 'SIGKILL', maxBuffer: 65536 };
-    let stdout;
+    let stdout, kernel;
     if (id === 'wolfram') {
       try {
-        ({ stdout } = await execute(executable, engine.probe, { ...options, timeout: hosted ? 40000 : 10000 }));
+        const direct = process.platform === 'linux' && env.WLJS_WOLFRAM_DIRECT !== '0';
+        // Ask the selected installation, even when several kernels are on PATH.
+        const probe = direct ? ['-code',
+          'StringJoin[$Version,"\\n",FileNameJoin[{$InstallationDirectory,"Executables","WolframKernel"}]]',
+        ] : engine.probe;
+        ({ stdout } = await execute(executable, probe, { ...options, timeout: hosted ? 40000 : 10000 }));
+        const lines = stdout.trim().split('\n');
+        const path = lines.at(-1);
+        if (direct && lines.length > 1 && isAbsolute(path) && path.endsWith('/Executables/WolframKernel')) {
+          kernel = await access(path, constants.X_OK).then(() => path, () => undefined);
+          stdout = lines.slice(0, -1).join('\n');
+        }
       } catch (error) {
         if (hosted) throw error;
         // WolframScript can find the engine but time out during kernel startup.
@@ -63,7 +74,7 @@ export async function inspect(id, override = '', hosted = null) {
     }
     if (!stdout.trim()) throw new Error('Version probe returned no output');
     if (id === 'woxi') await execute(executable, ['notebook-worker', '--help'], options);
-    return { executable, version: stdout.trim().slice(0, 240), env };
+    return { executable, kernel, version: stdout.trim().slice(0, 240), env };
   } catch (error) {
     const diagnostic = String(error.stderr || error.stdout || error.message).trim().slice(-400);
     return { error: diagnostic || 'Executable could not be started' };
