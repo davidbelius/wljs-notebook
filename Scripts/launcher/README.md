@@ -63,3 +63,41 @@ certificate settings as the selector test and set WLJS_LAUNCHER_DATA to its
 shared test data directory. Hosted sessions use only the executables that
 passed discovery. Woxi workers need only the primary WebSocket. Native linked
 evaluators also use the secondary WebSocket.
+
+## Measuring idle CPU with Wolfram
+
+Use a Linux checkout with Python 3.9+, Git, Node 20+ and an activated
+Wolfram Engine that can run two simultaneous kernels. Use the same machine,
+Wolfram build and power settings for both measurements. Close other workloads.
+From the repository root, run the following before changing the server.
+
+```sh
+mkdir -p test-results
+python3 Scripts/idle_cpu.py --runs 3 >test-results/before.json 2>test-results/before.log
+```
+
+After the change, repeat with `after.json` and `after.log`. Compare
+`median_cpu_percent` and the per-run breakdown. Check the spread across
+launches before attributing a difference to the change. One fully busy
+logical CPU is 100%. There is no preset pass threshold.
+
+Each run starts the loopback launcher with an empty notebook folder and
+fresh application data, selects Wolfram for both roles, and waits for the
+startup marker and HTTP readiness. The Wolfram installation and user
+paclets are shared. Let first-run updates finish before collecting a baseline.
+Leave the browser closed. After a 30-second warm-up the diagnostic takes
+12 five-second samples without sending requests. Override these defaults
+with `--warmup`, `--samples` and `--interval` for smoke tests.
+
+The report includes the Git revision, dirty flag, actual elapsed times,
+process roles, raw user plus system ticks by PID, and CPU percentages.
+It counts the Node launcher, the server kernel, its nested evaluator kernel,
+and any helper processes descended from the launcher. The Python sampler is outside that tree.
+Processes that start and exit entirely between snapshots are invisible.
+A missing kernel or a changed process set at a sample boundary invalidates
+the run. Check the exit code and log before using the JSON. The launcher
+stops its backend group on exit. The test measures idle cost only, so check
+notebook responsiveness separately when evaluating a fix.
+
+Run `python3 -B tests/kernel/test_idle_cpu.py` to test accounting and the
+launcher lifecycle with synthetic processes, without Wolfram activation.
