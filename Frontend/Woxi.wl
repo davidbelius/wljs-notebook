@@ -11,6 +11,7 @@ WorkerKernel::usage = "WorkerKernel[opts] creates a kernel backed by a Woxi note
 
 Begin["`Private`"]
 
+If[TrueQ[Internal`WoxiQ], Needs["CoffeeLiqueur`CUSockets`Interface`Woxi`"]];
 Needs["CoffeeLiqueur`Notebook`Evaluator`" -> "eval`"];
 Needs["CoffeeLiqueur`Notebook`Kernel`" -> "kernel`"];
 Needs["CoffeeLiqueur`Notebook`" -> "nb`"];
@@ -37,7 +38,10 @@ stop[key_, reason_] := Module[{id = session[key], pending},
     ]
   ];
   pending = queue[id];
-  If[MatchQ[listener[id], _SocketListener], Quiet[DeleteObject[listener[id]]]];
+  If[MatchQ[listener[id], _SocketListener],
+    If[TrueQ[Internal`WoxiQ], CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitTargetRemove[listener[id]]];
+    Quiet[DeleteObject[listener[id]]]
+  ];
   If[MatchQ[client[id], _SocketObject], Quiet[Close[client[id]]]];
   If[MatchQ[server[id], _SocketObject], Quiet[Close[server[id]]]];
   If[MatchQ[process[id], _ProcessObject] && ProcessStatus[process[id]] === "Running",
@@ -150,6 +154,7 @@ launch[key_, t_, executable_] := Module[{id = CreateUUID[], port},
   With[{sid = id},
     listener[id] = SocketListen[server[id], Function[packet, receive[key, sid, packet]]];
     If[!MatchQ[listener[id], _SocketListener], stop[key, "Cannot listen for Woxi."]; Return[]];
+    If[TrueQ[Internal`WoxiQ], CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitTargetAdd[listener[id], server[id]]];
     process[id] = Quiet[StartProcess[{executable, "notebook-worker", "--connect", ToString[port], "--session", sid}]];
     If[!MatchQ[process[id], _ProcessObject], stop[key, "Cannot start Woxi. Check the configured executable."]; Return[]];
     SetTimeout[checkWorker[key, sid], 1000];

@@ -13,6 +13,11 @@ socketReadyQ;
 socketReadMessage;
 socketPort;
 socketListenerTaskRemove;
+socketWaitTargetAdd;
+socketWaitTargetRemove;
+socketWaitTargets;
+socketWaitSupportsTimersQ;
+socketWaitForEvents;
 
 
 Begin["`Private`"]
@@ -21,6 +26,45 @@ Begin["`Private`"]
 Echo["[Packages/Woxi] Using native sockets in the Woxi runtime."];
 
 $nextSocketId = 0;
+waitTargets = <||>;
+
+forgetWaitSocket[socket_] := (waitTargets = Select[waitTargets, # =!= socket &]; Null);
+
+(* Track listener ownership so deleting a replaced listener leaves its successor registered. *)
+socketWaitTargetAdd[listener_SocketListener, socket_SocketObject] := (
+    forgetWaitSocket[socket];
+    waitTargets[listener[[1]]] = socket;
+    Null
+);
+
+socketWaitTargetRemove[listenerId_Integer] := (waitTargets = KeyDrop[waitTargets, {listenerId}]; Null);
+socketWaitTargetRemove[listener_SocketListener] := socketWaitTargetRemove[listener[[1]]];
+socketWaitTargets[] := Values[waitTargets];
+
+socketWaitForEvents[] := With[{targets = socketWaitTargets[]},
+    If[targets === {}, Pause[0.01], SocketWaitNext[targets, 0.1]];
+];
+
+(* Older Woxi builds implement the same wait syntax without servicing timers
+   during a wait. Verify the behavior on a private listener once at startup. *)
+socketWaitSupportsTimersQ[] := Module[{server, listener, client, task, received = False, supported = False},
+    server = Quiet[SocketOpen[{"127.0.0.1", 0}]];
+    If[Head[server] =!= SocketObject, Return[False]];
+    listener = Quiet[SocketListen[server, HandlerFunctions -> <|"DataReceived" -> Function[Null, received = True]|>]];
+    If[Head[listener] === SocketListener,
+        client = Quiet[SocketConnect[{"127.0.0.1", server["DestinationPort"]}]];
+        If[Head[client] === SocketObject,
+            Pause[0.01];
+            task = SessionSubmit[ScheduledTask[BinaryWrite[client, ByteArray[{1}]], {0.02, 1}]];
+            supported = With[{result = SocketWaitNext[server, 0.15]}, result === server && TrueQ[received]];
+            If[Head[task] === TaskObject, Quiet[TaskRemove[task]]];
+            Quiet[Close[client]];
+        ];
+        Quiet[DeleteObject[listener]];
+    ];
+    Quiet[Close[server]];
+    supported
+];
 
 registerNativeSocket[socket_] := Module[{uuid, id},
     If[Head[socket] =!= SocketObject, Return[$Failed]];
@@ -52,7 +96,7 @@ socketConnectInternal[socketId_Integer] := With[{
 ];
 
 socketClose[socketId_Integer] := With[{result = Close[nativeSockets[socketId]]},
-    If[result === $Failed, -1, 0]
+    If[result === $Failed, -1, forgetWaitSocket[nativeSockets[socketId]]; 0]
 ];
 
 socketBinaryWrite[socketId_Integer, data_ByteArray, length_Integer, bufferSize_Integer] :=
@@ -105,11 +149,14 @@ createAsynchronousTask[socketId_Integer, handler_, OptionsPattern[]] := Module[{
     ];
     If[Head[listener] =!= SocketListener, Return[$Failed]];
     listenerObjects[listener[[1]]] = listener;
+    socketWaitTargetAdd[listener, nativeSockets[socketId]];
     {listener, listener[[1]]}
 ];
 
-socketListenerTaskRemove[listenerId_Integer] :=
-    DeleteObject[listenerObjects[listenerId]];
+socketListenerTaskRemove[listenerId_Integer] := (
+    socketWaitTargetRemove[listenerId];
+    DeleteObject[listenerObjects[listenerId]]
+);
 
 
 End[]

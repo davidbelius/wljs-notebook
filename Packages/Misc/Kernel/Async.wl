@@ -18,6 +18,7 @@ WhileAsync::usage = "WhileAsync[test, body] evaluates body repeatedly while test
 
 MicrotasksRun::usage = "MicrotasksRun[] runs microtasks";
 MicrotaskSubmit::usage = "MicrotaskSubmit[expr_] submit held expression to a microtask loop run by MicrotasksRun"
+MicrotasksUseScheduledPasses::usage = "MicrotasksUseScheduledPasses[] enables timer-driven microtask passes.";
 
 Begin["`Private`"]; 
 
@@ -505,9 +506,14 @@ PauseAsync[n_Real | n_Integer] := With[{p = Promise[]},
 
 
 
-(* A direct Wolfram host sleeps at the prompt. Schedule a pass only while
-   there are queued tasks. Script hosts continue to drive the queue manually. *)
-schedulePass[] := If[TrueQ[Internal`WLJSDirect] && !TrueQ[passPending],
+(* A direct Wolfram host sleeps at the prompt. A Woxi host can opt in once
+   its socket wait can service timers. *)
+MicrotasksUseScheduledPasses[] := (
+    scheduledPasses = True;
+    If[Length[tasks] > 0, schedulePass[]];
+);
+
+schedulePass[] := If[(TrueQ[Internal`WLJSDirect] || TrueQ[scheduledPasses]) && !TrueQ[passPending],
     passPending = True;
     SessionSubmit[ScheduledTask[
         passPending = False;

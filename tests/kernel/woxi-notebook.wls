@@ -11,6 +11,7 @@ Needs["CoffeeLiqueur`Notebook`" -> "nb`"];
 Needs["CoffeeLiqueur`Misc`Events`"];
 Needs["CoffeeLiqueur`Notebook`KernelUtils`" -> "utils`", FileNameJoin[{Directory[], "Frontend", "KernelUtils.wl"}]];
 Get[FileNameJoin[{Directory[], "Frontend", "Woxi.wl"}]];
+If[TrueQ[Internal`WoxiQ], Needs["CoffeeLiqueur`CUSockets`Interface`Woxi`"]];
 
 saved = FileNameJoin[{$TemporaryDirectory, CreateUUID[] <> ".wln"}];
 cleanup[] := (
@@ -19,6 +20,13 @@ cleanup[] := (
 );
 check[ok_, stage_] := If[!TrueQ[ok], Print["FAIL: ", stage]; cleanup[]; Exit[1]];
 executable = If[Length[$ScriptCommandLine] > 1, Last[$ScriptCommandLine], First[$CommandLine]];
+useSocketWait = TrueQ[Internal`WoxiQ] && TrueQ[CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitSupportsTimersQ[]];
+Print["Woxi notebook socket waits: ", useSocketWait];
+pump[] := If[useSocketWait, CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitForEvents[], MicrotasksRun[]; Pause[0.01]];
+workerTargets[] := CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitTargets[];
+microtasks = {};
+MicrotaskSubmit[AppendTo[microtasks, "queued"]; MicrotaskSubmit[AppendTo[microtasks, "chained"]]];
+If[useSocketWait, MicrotasksUseScheduledPasses[]];
 worker = CoffeeLiqueur`Notebook`Woxi`WorkerKernel[];
 listenerID = CreateUUID[];
 check[Check[
@@ -34,8 +42,13 @@ check[CoffeeLiqueur`Notebook`Woxi`RegisterEvaluator[executable], "registration"]
 EventHandler[EventClone[worker], {"Connected" -> Function[Null, utils`initializeKernel[<||>][worker]]}];
 kernel`Start[worker];
 startupDeadline = SessionTime[] + 15;
-While[!TrueQ[worker["ContainerReadyQ"]] && SessionTime[] < startupDeadline, MicrotasksRun[]; Pause[0.01]];
+While[(!TrueQ[worker["ContainerReadyQ"]] || Length[microtasks] < 2) && SessionTime[] < startupDeadline, pump[]];
 check[worker["ContainerReadyQ"], "kernel startup"];
+check[microtasks === {"queued", "chained"}, "scheduled microtask chain"];
+If[TrueQ[Internal`WoxiQ],
+  firstTargets = workerTargets[];
+  check[Length[firstTargets] === 1, "worker is a wait target"]
+];
 
 book = nb`LoadFromFile[FileNameJoin[{Directory[], "tests", "integration", "notebook.wln"}]];
 check[Head[book] === nb`NotebookObj && Length[book["Cells"]] === 1, "open legacy notebook"];
@@ -48,9 +61,7 @@ submit[code_] := Module[{t, deadline},
   t = cell`ToTransaction[input];
   worker["Container"][t, <|"Ref" -> input["Hash"], "Notebook" -> book["Hash"]|>];
   deadline = SessionTime[] + 40;
-  While[input["State"] === "Evaluation" && SessionTime[] < deadline,
-    MicrotasksRun[]; Pause[0.01]
-  ];
+  While[input["State"] === "Evaluation" && SessionTime[] < deadline, pump[]];
   check[input["State"] === "Idle", "finished input"];
   check[Length[book["Cells"]] === 2 && Last[book["Cells"]]["Type"] === "Output", "output placement"];
   Last[book["Cells"]]["Data"]
@@ -65,5 +76,18 @@ Close[stream];
 reopened = nb`LoadFromFile[saved];
 check[Head[reopened] === nb`NotebookObj && Length[reopened["Cells"]] === 2, "reopen saved notebook"];
 check[First[reopened["Cells"]]["Data"] === "probe[4]" && Last[reopened["Cells"]]["Data"] === "72", "saved cells"];
+SetTimeout[MicrotaskSubmit[AppendTo[microtasks, "timer"]], 25];
+startupDeadline = SessionTime[] + 3;
+While[Length[microtasks] < 3 && SessionTime[] < startupDeadline, pump[]];
+check[microtasks === {"queued", "chained", "timer"}, "timer submits microtask during idle"];
+kernel`Restart[worker];
+startupDeadline = SessionTime[] + 15;
+While[!TrueQ[worker["ContainerReadyQ"]] && SessionTime[] < startupDeadline, pump[]];
+check[worker["ContainerReadyQ"], "kernel restart"];
+If[TrueQ[Internal`WoxiQ],
+  check[Length[workerTargets[]] === 1 && workerTargets[] =!= firstTargets, "restart replaces the worker target"]
+];
+check[submit["3^3"] === "27", "restarted worker reply"];
 cleanup[];
+If[TrueQ[Internal`WoxiQ], check[workerTargets[] === {}, "worker cleanup drops its wait target"]];
 Print["Woxi notebook round trip passed"];

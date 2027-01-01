@@ -478,8 +478,13 @@ ElectronIPCSend["runningAt", $Env["host"], $Env["http"] ];
 
 (* Direct kernels return to the prompt. Script hosts need an explicit event loop. *)
 If[!TrueQ[Internal`WLJSDirect],
-  While[True,
-    MicrotasksRun[];
-    Pause[0.01];
+  If[TrueQ[Internal`WoxiQ] && TrueQ[CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitSupportsTimersQ[]],
+    Print["[Startup] Woxi event loop using socket waits."];
+    MicrotasksUseScheduledPasses[];
+    While[True, CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitForEvents[]],
+    While[True,
+      MicrotasksRun[];
+      Pause[0.01];
+    ]
   ]
 ];
