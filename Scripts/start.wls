@@ -69,6 +69,10 @@ WLJSPackages`Load[FileNameJoin[{Directory[], "modules"}] ];
 (* Web server packages *)
 
 Needs["CoffeeLiqueur`CUSockets`"]
+(* Probe before any application listeners or worker connections can dispatch callbacks. *)
+If[TrueQ[Internal`WoxiQ],
+  Internal`WLJSWoxiSocketWait = TrueQ[CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitSupportsTimersQ[]]
+];
 Needs["CoffeeLiqueur`UObjects`"]
 Needs["CoffeeLiqueur`UInternal`"]
 Needs["CoffeeLiqueur`TCPUServer`"]
@@ -478,10 +482,11 @@ ElectronIPCSend["runningAt", $Env["host"], $Env["http"] ];
 
 (* Direct kernels return to the prompt. Script hosts need an explicit event loop. *)
 If[!TrueQ[Internal`WLJSDirect],
-  If[TrueQ[Internal`WoxiQ] && TrueQ[CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitSupportsTimersQ[]],
+  If[TrueQ[Internal`WoxiQ] && TrueQ[Internal`WLJSWoxiSocketWait],
     Print["[Startup] Woxi event loop using socket waits."];
     MicrotasksUseScheduledPasses[];
     While[True, CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitForEvents[]],
+    If[TrueQ[Internal`WoxiQ], Print["[Startup] Woxi event loop using polling."]];
     While[True,
       MicrotasksRun[];
       Pause[0.01];

@@ -49,20 +49,25 @@ socketWaitForEvents[] := With[{targets = socketWaitTargets[]},
 
 (* Older Woxi builds implement the same wait syntax without servicing timers
    during a wait. Verify the behavior on a private listener once at startup. *)
-socketWaitSupportsTimersQ[] := Module[{server, listener, client, accepted = False, supported = False},
+socketWaitSupportsTimersQ[] := Module[{server, listener, task, firedAt, timeout = 0.25, supported = False},
+    (* A legacy wait can service timers indirectly inside another socket's callback. *)
+    If[Sockets[] =!= {}, Return[False]];
     server = Quiet[SocketOpen[{"127.0.0.1", 0}]];
     If[Head[server] =!= SocketObject, Return[False]];
-    listener = Quiet[SocketListen[server, HandlerFunctions -> <|"Accepted" -> Function[Null, accepted = True]|>]];
+    listener = Quiet[SocketListen[server, Identity]];
     If[Head[listener] === SocketListener,
-        (* Enter the wait before the next statement pumps timers. Capture its
-           head immediately so an unevaluated timeout cannot retry later. *)
-        supported = With[{task = SessionSubmit[ScheduledTask[
-            client = Quiet[SocketConnect[{"127.0.0.1", server["DestinationPort"]}]], {0.02, 1}
-        ]]}, With[{ready = Head[SocketWaitNext[server, 0.25]] === SocketObject && TrueQ[accepted]},
-            If[Head[task] === TaskObject, Quiet[TaskRemove[task]]];
-            ready
-        ]];
-        If[Head[client] === SocketObject, Quiet[Close[client]]];
+        task = SessionSubmit[ScheduledTask[firedAt = SessionTime[], {0.04, 1}]];
+        (* The listener stays idle. Require a timer during the measured wait,
+           with time to spare before expiry. Head consumes the timeout expression. *)
+        supported = With[{started = SessionTime[]},
+            With[{elapsed = First[AbsoluteTiming[Head[SocketWaitNext[server, timeout]]]]},
+                With[{finished = SessionTime[], fired = firedAt},
+                    NumberQ[fired] && elapsed >= timeout &&
+                    Max[started, finished - elapsed] < fired < started + timeout - 0.05
+                ]
+            ]
+        ];
+        If[Head[task] === TaskObject, Quiet[TaskRemove[task]]];
         Quiet[DeleteObject[listener]];
     ];
     Quiet[Close[server]];

@@ -7,6 +7,7 @@ Needs["CoffeeLiqueur`CUSockets`Interface`Woxi`"];
 
 check[ok_, label_] := If[!TrueQ[ok], Print["FAIL: ", label]; Exit[1]];
 waitTargets[] := CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitTargets[];
+waitSupportsTimers = TrueQ[CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitSupportsTimersQ[]];
 
 server = USocketOpen["127.0.0.1", 0];
 port = server["DestinationPort"];
@@ -20,6 +21,7 @@ listener = SocketListen[server, Function[packet,
 check[Head[listener] === USocketListener, "registered listener"];
 serverTargets = waitTargets[];
 check[Length[serverTargets] === 1, "only the active server is a wait target"];
+check[!TrueQ[CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitSupportsTimersQ[]], "probe requires isolated sockets"];
 client = USocketConnect["127.0.0.1", port];
 fromServer = SocketConnect[server];
 check[Head[client] === USocketObject && Head[fromServer] === USocketObject,
@@ -49,7 +51,7 @@ While[Length[clientReply] < 2 && SessionTime[] < deadline,
     CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitForEvents[]
 ];
 check[clientReply === {7, 8}, "client listener receives echo during server waits"];
-If[TrueQ[CoffeeLiqueur`CUSockets`Interface`Woxi`socketWaitSupportsTimersQ[]],
+If[waitSupportsTimers,
     deliveredDuringWait = With[{task = SessionSubmit[ScheduledTask[
         BinaryWrite[lastPeer, ByteArray[{9}]], {0.02, 1}
     ]]}, With[{delivered = Head[SocketWaitNext[serverTargets, 0.25]] === SocketWaitNext && clientReply === {7, 8, 9}},

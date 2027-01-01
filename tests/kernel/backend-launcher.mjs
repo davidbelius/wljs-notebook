@@ -2,11 +2,66 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchArgs } from '../../Scripts/launcher/backends.mjs';
+
+// Set this to a directory containing the matched base, A, AB and ABC release executables.
+const woxiMatrix = process.env.WLJS_WOXI_EVENT_LOOP_BINARIES;
+for (const [build, expectedMode] of [['base', 'polling'], ['A', 'polling'], ['AB', 'polling'], ['ABC', 'socket waits']]) {
+  test('selects the Woxi event loop for ' + build, {
+    skip: !woxiMatrix || process.platform !== 'linux', timeout: 200000,
+  }, async () => {
+    const binary = await realpath(join(woxiMatrix, build));
+    const dir = await mkdtemp(join(tmpdir(), 'wljs-woxi-event-loop-'));
+    const launcher = spawn(process.execPath, ['Scripts/launcher/server.mjs'], {
+      env: { ...process.env, HOME: dir, TMPDIR: dir, XDG_CACHE_HOME: join(dir, 'cache'),
+        XDG_CONFIG_HOME: join(dir, 'config'), XDG_DATA_HOME: join(dir, 'data'), WLJS_LAUNCHER_PORT: '0',
+        WLJS_LAUNCHER_HOSTED: '0', WLJS_LAUNCHER_FOLDER: dir, WLJS_LAUNCHER_DATA: dir,
+        WLJS_WOXI_EXECUTABLE: binary },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    const closed = once(launcher, 'close');
+    try {
+      const [line] = await once(launcher.stdout, 'data', { signal: AbortSignal.timeout(10000) });
+      const url = String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
+      const response = await fetch(url + '/api/start', {
+        method: 'POST', headers: { Origin: url, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ host: 'woxi', evaluator: 'woxi' }), signal: AbortSignal.timeout(10000),
+      });
+      assert.equal(response.status, 202);
+      const deadline = Date.now() + 180000;
+      let status;
+      let startupMode;
+      while (Date.now() < deadline) {
+        status = await fetch(url + '/api/status?log=1', { signal: AbortSignal.timeout(10000) }).then(r => r.json());
+        if (status.phase === 'failed') assert.fail(status.error + '\n' + status.log);
+        startupMode = status.log?.match(/\[Startup\] Woxi event loop using (socket waits|polling)\./)?.[1];
+        if (status.phase === 'running' && startupMode) break;
+        await sleep(250);
+      }
+      assert.equal(status?.phase, 'running', status?.log);
+      assert.equal(status.host, 'woxi');
+      assert.equal(status.evaluator, 'woxi');
+      const entries = (await readdir('/proc')).filter(entry => /^\d+$/.test(entry));
+      const children = await Promise.all(entries.map(async pid => {
+        const stat = await readFile('/proc/' + pid + '/stat', 'utf8').catch(() => '');
+        const [state, parent] = stat.slice(stat.lastIndexOf(') ') + 2).split(' ');
+        if (state === 'Z' || parent !== String(launcher.pid)) return null;
+        const args = await readFile('/proc/' + pid + '/cmdline', 'utf8').catch(() => '');
+        return args.split('\0').includes('Scripts/start.wls') ? await realpath('/proc/' + pid + '/exe') : null;
+      }));
+      assert.deepEqual(children.filter(Boolean), [binary]);
+      assert.equal(startupMode, expectedMode, binary + '\n' + status.log);
+    } finally {
+      launcher.kill('SIGTERM');
+      await closed;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+}
 
 test('maps the server and evaluator to the WLJS startup arguments', () => {
   assert.deepEqual(launchArgs('symja', 'woxi', { folder: '/with spaces' }, '/bin/worker'), [
