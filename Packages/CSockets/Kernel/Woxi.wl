@@ -30,12 +30,14 @@ waitTargets = <||>;
 
 forgetWaitSocket[socket_] := (waitTargets = Select[waitTargets, # =!= socket &]; Null);
 
-(* Track listener ownership so deleting a replaced listener leaves its successor registered. *)
-socketWaitTargetAdd[listener_SocketListener, socket_SocketObject] := (
+(* Only TCP servers can use the blocking wait. Track listener ownership so
+   deleting a replaced listener leaves its successor registered. *)
+socketWaitTargetAdd[listener_SocketListener, socket_SocketObject] := If[
+    socket["DirectionType"] === "Server" && socket["Protocol"] === "TCP",
     forgetWaitSocket[socket];
     waitTargets[listener[[1]]] = socket;
     Null
-);
+];
 
 socketWaitTargetRemove[listenerId_Integer] := (waitTargets = KeyDrop[waitTargets, {listenerId}]; Null);
 socketWaitTargetRemove[listener_SocketListener] := socketWaitTargetRemove[listener[[1]]];
@@ -47,19 +49,20 @@ socketWaitForEvents[] := With[{targets = socketWaitTargets[]},
 
 (* Older Woxi builds implement the same wait syntax without servicing timers
    during a wait. Verify the behavior on a private listener once at startup. *)
-socketWaitSupportsTimersQ[] := Module[{server, listener, client, task, received = False, supported = False},
+socketWaitSupportsTimersQ[] := Module[{server, listener, client, accepted = False, supported = False},
     server = Quiet[SocketOpen[{"127.0.0.1", 0}]];
     If[Head[server] =!= SocketObject, Return[False]];
-    listener = Quiet[SocketListen[server, HandlerFunctions -> <|"DataReceived" -> Function[Null, received = True]|>]];
+    listener = Quiet[SocketListen[server, HandlerFunctions -> <|"Accepted" -> Function[Null, accepted = True]|>]];
     If[Head[listener] === SocketListener,
-        client = Quiet[SocketConnect[{"127.0.0.1", server["DestinationPort"]}]];
-        If[Head[client] === SocketObject,
-            Pause[0.01];
-            task = SessionSubmit[ScheduledTask[BinaryWrite[client, ByteArray[{1}]], {0.02, 1}]];
-            supported = With[{result = SocketWaitNext[server, 0.15]}, result === server && TrueQ[received]];
+        (* Enter the wait before the next statement pumps timers. Capture its
+           head immediately so an unevaluated timeout cannot retry later. *)
+        supported = With[{task = SessionSubmit[ScheduledTask[
+            client = Quiet[SocketConnect[{"127.0.0.1", server["DestinationPort"]}]], {0.02, 1}
+        ]]}, With[{ready = Head[SocketWaitNext[server, 0.25]] === SocketObject && TrueQ[accepted]},
             If[Head[task] === TaskObject, Quiet[TaskRemove[task]]];
-            Quiet[Close[client]];
-        ];
+            ready
+        ]];
+        If[Head[client] === SocketObject, Quiet[Close[client]]];
         Quiet[DeleteObject[listener]];
     ];
     Quiet[Close[server]];
